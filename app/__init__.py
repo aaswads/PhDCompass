@@ -1,0 +1,1 @@
+"""PhD Compass local application."""

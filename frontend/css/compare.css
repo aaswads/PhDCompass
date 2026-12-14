@@ -1,0 +1,97 @@
+.cmp-toolbar, .cmp-votes, .cmp-filters { flex-wrap: wrap; gap: 10px; }
+.cmp-scope { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); }
+.cmp-scope button { background: transparent; border-color: transparent; color: var(--muted); }
+.cmp-scope button[aria-pressed=true], .cmp-filters button[aria-pressed=true] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.cmp-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 18px;
+}
+.cmp-card { display: flex; flex-direction: column; gap: 11px; overflow-wrap: anywhere; }
+.cmp-card > .spread { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+.cmp-card > .spread strong { color: var(--accent); }
+.cmp-card > .primary { width: 100%; margin-top: auto; }
+.cmp-narrow { display: none; }
+.cmp-card .summary { gap: 10px; }
+.cmp-card .summary > .row:nth-child(2) { margin-top: -6px; }
+.cmp-card .summary .spread:last-child { margin-top: 0; padding-top: 8px; }
+.cmp-card .summary p, .cmp-card .itemline { line-height: 1.6; }
+.cmp-votes { justify-content: center; }
+.cmp-ranks { min-width: 0; }
+.cmp-ranks summary { cursor: pointer; padding: 17px 20px; font-weight: 600; }
+.cmp-ranks p { margin: 0 20px 16px; line-height: 1.6; }
+.cmp-ranks th:not(:first-child), .cmp-ranks td:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cmp-ranks td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.cmp-ranks button.ghost {
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  text-align: left;
+  line-height: 1.6;
+  white-space: normal;
+  color: var(--text);
+}
+.cmp-ranks button.ghost:hover { color: var(--accent); }
+.cmp-filters button { white-space: normal; overflow-wrap: anywhere; }
+.cmp-tags th:not(:first-child), .cmp-tags td { text-align: center; font-variant-numeric: tabular-nums; }
+.cmp-tags th:first-child { width: 54%; overflow-wrap: anywhere; white-space: normal; }
+.cmp-tags tbody th { background: transparent; color: var(--text); font-weight: 500; }
+.cmp-tags tbody .cmp-group th { background: var(--bg); font-weight: 650; }
+.cmp-group span { margin-left: 5px; font-weight: 450; }
+.cmp-tags td, .cmp-tags tbody th { padding-block: 7px; }
+.cmp-tags .cmp-controls { white-space: nowrap; }
+.cmp-controls button.ghost { padding: 0; width: 36px; min-height: 36px; }
+.cmp-controls button:last-child:hover { color: var(--red); }
+.cmp-dialog { grid-template-columns: minmax(0, 1fr); }
+.cmp-dialog p { margin: 0; overflow-wrap: anywhere; }
+.cmp-dialog label { display: grid; gap: 7px; grid-template-columns: minmax(0,1fr); }
+.cmp-dialog label > * { width: 100%; }
+.cmp-dialog .row { justify-content: flex-end; }
+.cmp-controls-area {display:grid;gap:12px;min-width:0}
+.cmp-guidance {display:flex;align-items:center;gap:8px;color:var(--accent);padding:10px 14px;background:var(--soft);border-radius:9px}
+.cmp-guidance button {margin-left:auto}
+.cmp-mobile-stats {display:none}
+.cmp-scope {max-width:100%;flex-wrap:wrap}
+.cmp-scope button.ghost {font-size:13px}
+.cmp-card .badge.amber {color:var(--amber)}
+
+@media (min-width: 781px) and (max-height: 900px) {
+  .cmp-card { padding-block: 14px; gap: 8px; }
+  .cmp-card .summary { gap: 7px; }
+  .cmp-card .summary h2 { font-size: 18px; }
+  .cmp-card .summary .spread:last-child { padding-top: 4px; }
+  .cmp-card > .spread { padding-bottom: 6px; }
+}
+@media (max-width: 780px) {
+  .cmp-mobile-stats {display:block}
+  .cmp-stats {display:none}
+  .cmp-guidance {flex-wrap:wrap}
+  .cmp-scope button {font-size:12px;gap:4px}
+  .cmp-ranks thead th {white-space:normal}
+  .cmp-pair { grid-template-columns: minmax(0,1fr); }
+  .cmp-votes { gap: 6px; }
+  .cmp-card > .primary svg, .cmp-wide { display: none; }
+  .cmp-narrow { display: inline; }
+  .cmp-tags th:first-child { width: auto; }
+  .cmp-tags td, .cmp-tags th, .cmp-ranks td, .cmp-ranks th { padding-inline: 7px; }
+}
+@media (max-width: 540px) {
+  .cmp-scope button svg {display:none}
+  .cmp-scope button, .cmp-filters button { padding-inline: 8px; }
+  .cmp-ranks table, table.cmp-tags { min-width: 0; width: 100%; }
+  .cmp-tags thead th { font-size: 12px; white-space: normal; }
+  .cmp-tags thead th:nth-child(2), .cmp-tags thead th:nth-child(3) { width: 3.5em; }
+  .cmp-tags td, .cmp-tags th { padding-inline: 5px; font-size: 13px; }
+  .cmp-controls button.ghost { width: 32px; }
+  .cmp-filters {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 2px;
+  }
+}

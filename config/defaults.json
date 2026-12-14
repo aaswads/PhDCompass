@@ -1,0 +1,6 @@
+{
+  "theme": "light", "blind": false, "order": "match", "round_id": 1,
+  "priority": [50, 30, 20], "strategy": [70, 20, 10],
+  "weights": {"keep": 1, "favorite": 3, "reject": -2, "win": 2, "skip": 0},
+  "explicit": {"interests": "", "hard": "", "soft": "", "avoid": ""}
+}

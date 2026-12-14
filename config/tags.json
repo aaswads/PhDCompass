@@ -1,0 +1,55 @@
+{
+  "研究方向": {
+    "Data Science": "数据科学|data science",
+    "Ecology": "生态学?|ecology|ecological",
+    "Economics": "经济学|economics|econometric[s]?",
+    "HCI": "人机交互|HCI|human[ –-]computer interaction",
+    "Human–AI Interaction": "人[与和–—-]?(?:AI|人工智能)(?:协作|交互|协同|合作|共创)?|人智交互|human[ –-]AI",
+    "Human Factors Engineering": "人因|工效学|human factors?|ergonomics",
+    "Materials Science": "材料科学|材料工程|materials? (?:science|engineering)",
+    "Mathematics": "数学|mathematics|mathematical",
+    "Neuroscience": "神经科学|neuroscience[s]?",
+    "Psychology": "心理学|psychology|psychological",
+    "Public Policy": "公共政策|public policy",
+    "Software Engineering": "软件工程|software engineering",
+    "Urban Studies": "城市研究|城市规划|urban (?:studies|planning)"
+  },
+  "应用场景": {
+    "Agriculture": "农业|农学|agricultur(?:e|al)|agronomy",
+    "Aviation": "航空|航天|aviation|aerospace",
+    "Climate": "气候|climate",
+    "Education": "教育|教学|课堂|学习者|师生|教师|education(?:al)?|teaching|classroom",
+    "Energy": "能源|energy systems?|renewable energy",
+    "General AI": "通用人工智能|通用AI|AGI|artificial general intelligence|general AI",
+    "Healthcare": "医疗|健康|康复|临床|患者|手术|health[ -]?care|clinical|medical|rehabilitation",
+    "Industrial Systems": "工业|智能制造|生产线|制造业|industr(?:y|ial) systems?|manufacturing",
+    "Robotics": "机器人|机械臂|robot(?:ic|ics|s)?|HRI",
+    "Transportation": "交通|出行|运输|transport(?:ation)?|mobility|traffic"
+  },
+  "研究方法": {
+    "Bayesian Modeling": "贝叶斯|贝氏|bayesian|bayes",
+    "Cognitive Modeling": "认知(?:建模|模型)|cognitive modell?ing|cognitive models?",
+    "Field Research": "实地研究|田野调查|field (?:research|studies|study)|fieldwork",
+    "Human-in-the-loop Simulation": "人在(?:回路|环)|人机闭环仿真|human[ -]in[ -]the[ -]loop|HITL",
+    "Machine Learning": "机器学习|深度学习|强化学习|神经网络|machine learning|deep learning|reinforcement learning|neural networks?|ML",
+    "Qualitative Research": "定性(?:研究|分析)|质性|访谈|人种志|民族志|焦点小组|qualitative (?:research|analysis|methods?)|interviews?|ethnograph(?:y|ic)",
+    "Quantitative Research": "定量(?:研究|分析)|量化研究|统计建模|quantitative (?:research|analysis|methods?)",
+    "Remote Sensing": "遥感|remote sensing",
+    "Simulation": "数值模拟|数值仿真|numerical simulation[s]?",
+    "System Development": "系统(?:设计与)?开发|开发(?:一套)?系统|原型(?:设计|实现|开发)|system development|prototyping",
+    "User Experiments": "用户(?:研究|实验|测试)|被试|受试者|行为实验|眼动|人体实验|人因实验|参与者实验|user (?:stud(?:y|ies)|experiments?|testing)|eye[ -]tracking|behavio[u]?ral experiments?"
+  },
+  "职业发展": {
+    "Industrial R&D": "工业研发|工业界研发|企业研发|产业研发|industrial R&D",
+    "Academic Research": "学术研究|学术路线|academic research",
+    "Engineering Development": "工程开发|工程实现|工程研发|engineering development",
+    "Industry Collaboration": "企业合作|与企业|产学合作|产业合作|合作企业|工业界合作|industry (?:collaboration|partnership|partner[s]?)",
+    "Fundamental Research": "基础研究|fundamental research|basic research"
+  },
+  "岗位属性": {
+    "Employment PhD": "岗位制|带薪博士|博士雇佣|全职雇佣|雇员制|雇佣合同|研究员合同|employment (?:PhD|contract)|salaried PhD|TV[ -]L E13",
+    "Fully Funded": "全奖|全额资助|全资助|fully[ -]funded|full scholarship",
+    "QS Top 150": "",
+    "Research Assistantship": "研究助理|助研|research assistant(?:ship)?|G?RA"
+  }
+}
