@@ -22,10 +22,14 @@ def verify(db):
     db.execute('PRAGMA trusted_schema=OFF')
     if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok' or db.execute('PRAGMA foreign_key_check').fetchone():
         raise ValueError('备份未通过完整性校验')
-    if not 1 <= db.execute('PRAGMA user_version').fetchone()[0] <= len(store.MIGRATIONS):
+    version = db.execute('PRAGMA user_version').fetchone()[0]
+    if not 1 <= version <= len(store.MIGRATIONS):
         raise ValueError('无法识别此版本的备份')
     for table in ('jobs', 'events', 'tags', 'job_tags', 'batches', 'settings'):
         db.execute(f'SELECT * FROM {table} LIMIT 1')
+    if version >= 6:
+        for table in ('material_items','material_files','contact_profiles','contact_logs','calendar_reminders'):
+            db.execute(f'SELECT * FROM {table} LIMIT 0')
 
 
 def create():
@@ -56,8 +60,11 @@ def restore(name):
         try:
             store.init_db()
             from .ranking import jobs_for
+            from . import calendar_events, contacts, materials
             with store.session() as db:
-                jobs_for(db, store.settings(db))
+                jobs = jobs_for(db, store.settings(db))
+                for module in (calendar_events, contacts, materials):
+                    module.attach(db, jobs)
         except Exception:
             with closing(sqlite3.connect(folder() / saved)) as old, closing(store.connect()) as dest:
                 old.backup(dest)

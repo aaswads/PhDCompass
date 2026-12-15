@@ -1,6 +1,7 @@
 """Local JSON API and offline static assets."""
 from contextlib import asynccontextmanager
 from pathlib import Path
+from datetime import date
 from typing import Literal
 import json
 import sqlite3
@@ -13,7 +14,8 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import database as store
-from .services import actions, backup, excel_import, export, preference, ranking, pool
+from .services import actions, backup, excel_import, export, preference, ranking, pool, recheck, duplicates, guidance
+from .services import materials, contacts, calendar_events
 from .services.deadlines import infer_milestones
 
 
@@ -21,9 +23,11 @@ from .services.deadlines import infer_milestones
 async def lifespan(_app):
     store.init_db()
     pool.recover()
+    recheck.recover()
     try:
         yield
     finally:
+        recheck.shutdown()
         pool.shutdown()
 
 
@@ -38,7 +42,7 @@ async def local_requests(request: Request, call_next):
         if request.headers.get('x-compass') != 'local':
             return JSONResponse({'detail': '仅允许从本地工作台操作'}, 403)
         if int(request.headers.get('content-length', '0')) > 26 * 1024 * 1024:
-            return JSONResponse({'detail': '文件过大，请拆分工作簿'}, 413)
+            return JSONResponse({'detail': '文件过大，请减小文件大小后重试'}, 413)
     response = await call_next(request)
     response.headers.update({
         'Cache-Control': 'no-store',
@@ -61,6 +65,16 @@ async def database_error(_request, exc):
     return JSONResponse({'detail': '数据库操作失败，变更已回滚。' + str(exc)}, 409)
 
 
+def workspace_jobs(db, config, ids=None):
+    # Only the local workspace needs reminders and progress. Keep them out of
+    # searches, preference analysis, and ordinary job exports.
+    jobs = ranking.jobs_for(db, config, ids)
+    materials.attach(db, jobs)
+    contacts.attach(db, jobs)
+    calendar_events.attach(db, jobs)
+    return jobs
+
+
 def compact(jobs):
     return [{key: v for key, v in j.items() if key not in ('raw', 'links', 'background', 'source_note')}
             for j in jobs]
@@ -78,16 +92,37 @@ def state():
         batches = [{**dict(b), 'report': json.loads(b['report'])}
                    for b in db.execute('SELECT * FROM batches ORDER BY id DESC')]
         active = db.execute("SELECT 1 FROM pool_runs WHERE status IN ('queued','running')").fetchone()
-        return dict(jobs=compact(ranking.jobs_for(db, config)), settings=config, poolActive=bool(active),
+        jobs = workspace_jobs(db, config)
+        day = guidance.today().isoformat()
+        guidance.attach(db, config, jobs, day)
+        return dict(jobs=compact(jobs), settings=config, poolActive=bool(active),
+                    today=day, recheckActive=recheck.active(db),
                     progress=ranking.progress(db, config), batches=batches,
                     tags=[dict(t) for t in db.execute('SELECT * FROM tags ORDER BY id')],
                     backups=backup.snapshots())
 
 
+class TodayAction(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: int = Field(ge=1, le=2**63 - 1, strict=True)
+    action: Literal['start','done','defer','restore','pin','unpin','ready','missing','clear']
+    resume_on: date | None = None
+
+
+@app.post('/api/today')
+def today_action(spec: TodayAction):
+    with store.session(True) as db:
+        jobs = workspace_jobs(db, store.settings(db), [spec.id])
+        if not jobs:
+            raise HTTPException(404, '找不到岗位')
+        guidance.change(db, jobs[0], spec.action, spec.resume_on)
+    return state()
+
+
 @app.get('/api/jobs/{job_id}')
 def detail(job_id: int):
     with store.session() as db:
-        jobs = ranking.jobs_for(db, store.settings(db), [job_id])
+        jobs = workspace_jobs(db, store.settings(db), [job_id])
         if not jobs:
             raise HTTPException(404, '找不到岗位')
         events = [dict(e) for e in db.execute('SELECT kind,round_id,created_at,undone FROM events WHERE job_id=? ORDER BY id DESC LIMIT 40', (job_id,))]
@@ -98,8 +133,13 @@ def detail(job_id: int):
 def apply_action(payload: dict):
     with store.session(True) as db:
         config = store.settings(db)
+        previous = dict(db.execute("""SELECT j.id, j.application FROM daily_actions AS a
+                                    JOIN jobs AS j ON j.id=a.job_id""")) if payload.get('kind') == 'edit' else {}
         result = actions.act(db, {**payload, 'round_id': config['round_id']})
-        return dict(result=result, jobs=compact(ranking.jobs_for(db, config, result['ids'])),
+        jobs = workspace_jobs(db, config, result['ids'])
+        if result['kind'] not in ('expose', 'reorder', 'tags'):
+            guidance.after_edit(db, jobs, previous)
+        return dict(result=result, jobs=compact(jobs),
                     progress=ranking.progress(db, config))
 
 
@@ -192,13 +232,16 @@ def restore(payload: dict):
         raise ValueError('请先确认要恢复的备份')
     with store.LOCK:
         pool.ensure_idle()
+        recheck.ensure_idle()
         saved = backup.restore(payload['name'])
         pool.recover()
+        recheck.recover()
         return dict(saved=saved)
 
 
 class SearchSpec(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
+    mode: Literal['standard', 'skills'] = 'standard'
     limit: int = Field(default=5, ge=1, le=15)
     focus: str = Field(default='', max_length=1200)
     refill: bool = False
@@ -211,12 +254,17 @@ def pool_overview(recheck: bool = False):
 
 @app.post('/api/pool/start')
 def start_pool(spec: SearchSpec):
-    return pool.start(spec.limit, spec.focus.strip(), refill=spec.refill)
+    return pool.start(spec.limit, spec.focus.strip(), refill=spec.refill, mode=spec.mode)
 
 
 @app.post('/api/pool/{run_id}/cancel')
 def cancel_pool(run_id: str):
     return pool.cancel(run_id)
+
+
+@app.get('/api/pool/{run_id}')
+def pool_result(run_id: str):
+    return pool.result(run_id)
 
 
 @app.get('/api/pool/{run_id}/xlsx')
@@ -226,4 +274,9 @@ def pool_download(run_id: str):
                     headers={'Content-Disposition': f'attachment; filename="{batch}.xlsx"'})
 
 
+app.include_router(recheck.router)
+app.include_router(duplicates.router)
+app.include_router(materials.router)
+app.include_router(contacts.router)
+app.include_router(calendar_events.router)
 app.mount('/', StaticFiles(directory=store.ROOT / 'frontend', html=True), name='app')

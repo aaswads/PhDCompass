@@ -5,7 +5,7 @@ set PYTHONUTF8=1
 if not exist ".venv\Scripts\python.exe" (
   python -m venv .venv || py -3 -m venv .venv || goto error
 )
-".venv\Scripts\python.exe" -c "import fastapi,uvicorn,openpyxl,python_multipart,defusedxml" >nul 2>nul
+".venv\Scripts\python.exe" -c "import fastapi,uvicorn,openpyxl,python_multipart,defusedxml,tzdata" >nul 2>nul
 if errorlevel 1 (
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto error
 )

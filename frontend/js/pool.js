@@ -1,8 +1,9 @@
 import {
   S, $, api, post, h, icon, btn, heading, empty, modal, closeModal, safeLink, select,
-  render, toast
+  render, toast, joined
 } from './core.js'
 import {chrome} from './dashboard.js'
+import {sourceView,sourceText} from './fields.js'
 
 const states = {
   queued:'已排队', running:'检索中', verifying:'正在核验', preview:'历史未入库', empty:'无新增',
@@ -16,6 +17,13 @@ const count = val => Number.isFinite(val) ? val : 0
 const byRunId = (rows,id) => rows.find(run=>String(run.id)===String(id))
 const endpoint = '/api/pool'
 const draft = {limit:'5', focus:'', refill:localStorage.getItem('poolRefill')!=='off'}
+const modes = {skills:'三技能联合检索', standard:'常规检索'}
+const skillGuide = [
+  ['phd-radar','PhD Radar','从岗位、课题组和博士项目寻找线索，核对官方公告与申请入口。'],
+  ['euro-phd','Euro PhD','补充欧洲招聘渠道，区分学位归属、雇佣合同和奖学金资助。'],
+  ['phd-compass','PhD Compass','结合研究偏好和地区核对方向、申请资格与截止日期。']
+]
+draft.mode=localStorage.getItem('poolSearchMode')==='standard'?'standard':'skills'
 let taskList = null
 let showing = null
 let generation = 0
@@ -38,29 +46,70 @@ function connection(codex) {
 
 const cliInfo = codex => codex.message || codex.version
 
+// During an upgrade the old service can still be completing a search.
+// Its strict API only accepts the original fields.
+const supportsModes = data => Object.hasOwn(data,'skills')
+const modeName = run => run.mode==='skills'?modes.skills:modes.standard
+const skillById = (skills,id) => Array.isArray(skills) && skills.find(skill=>skill?.id===id)
+const ready = skills => skills?.length===skillGuide.length &&
+  skillGuide.every(([id])=>skillById(skills,id)?.ready===true)
+const blocked = data => !data.codex.ready || data.recheckActive || data.runs.some(active) ||
+  (supportsModes(data) && draft.mode==='skills' && !ready(data.skills))
+
+function modeHint(data) {
+  if (draft.mode==='standard') return '<span class="small muted">使用工作台的常规检索规则</span>'
+  if (ready(data.skills)) return btn('pool-rules','PhD Radar · Euro PhD · PhD Compass','info-circle','ghost',
+    'aria-label="查看三个技能的检索规则和指纹"')
+  const problems=skillGuide.flatMap(([id,name])=>{
+    const skill=skillById(data.skills,id)
+    return skill?.ready===true?[]:[`${name} ${h(skill?.message||'未就绪')}`]
+  })
+  return `<span class="small amber">${problems.join('，')||'技能清单不完整'}。可重新检测或切换到常规检索。</span>`
+}
+
+function modeControls(data) {
+  if (!supportsModes(data)) return '<p class="small muted">检索模式　常规检索</p>'
+  return `${select('pool-mode',Object.entries(modes),draft.mode,
+    'aria-label="检索模式" aria-describedby="pool-mode-hint"')}
+    <div id="pool-mode-hint" aria-live="polite">${modeHint(data)}</div>`
+}
+
+function rulesInfo(skills) {
+  return `<div class="stack pool-rule-info">
+    <p>本机 Codex 将三套检索规则用于同一个任务。工作台自动核验、查重并收录符合条件的新岗位。</p>
+    ${skillGuide.map(([id,name,description])=>{
+      const skill=skillById(skills,id)
+      return `<div><div class="spread"><strong>${name}</strong><small class="muted">规则指纹　${h(skill?.fingerprint||'未记录')}</small></div>
+        <p>${description}</p></div>`
+    }).join('')}
+    <p class="small muted">联合检索只采用技能中与岗位检索有关的规则。不会读取其他聊天或个人档案，也不运行技能自带的脚本、存档和报告流程。</p>
+  </div>`
+}
+
 function launchForm(data) {
   const busy = data.runs.some(active)
   const cli = data.codex
-  return `<section class="panel pad pool-form">
-    <div class="spread"><h2>新建检索</h2><div id="pool-cli">${connection(cli)}</div></div>
+  return `<section class="pool-form">
+    <div class="spread"><h2 id="pool-form-title">${busy?'下次检索设置':'新建检索'}</h2><div id="pool-cli">${connection(cli)}</div></div>
     <p id="pool-cli-info" class="small ${cli.ready?'muted':'amber'}">${h(cliInfo(cli))}</p>
+    <div id="pool-modes" class="row">${modeControls(data)}</div>
     <div>
       <label class="spread" for="pool-focus"><strong>补充要求（选填）</strong>
         <span class="muted small" id="pool-length">${draft.focus.length} / 1200</span></label>
-      <textarea id="pool-focus" rows="4" maxlength="1200"
+      <textarea id="pool-focus" rows="3" maxlength="1200"
         placeholder="例如，只查找明确提供资助、至少还有四周可以申请的岗位。">${h(draft.focus)}</textarea>
     </div>
     <div class="pool-options">
       <label class="spread" for="pool-refill"><span>新增不足时，自动换来源补搜</span>
         <input id="pool-refill" type="checkbox" role="switch" ${draft.refill?'checked':''}></label>
       <p class="small muted pool-explain">${icon('shield-check',17)}
-        <span>检索会将关键词、偏好和补充要求发送给 Codex，请勿填写个人身份信息。查重在本地完成。复核和补搜共用最多一次追加请求，均会消耗账号额度。关闭补搜后仍自动核验。</span>
+        <span>本机 Codex 联网检索会消耗账号额度。复核和补搜共用最多一次追加请求。关闭补搜后仍自动核验。</span>
       </p>
     </div>
     <div class="spread pool-launch">
       <label class="row">新增上限 <input id="pool-limit" type="number" min="1" max="15" step="1" required value="${h(draft.limit)}"> 条
         <span class="small muted">1–15</span></label>
-      ${btn('pool-start',busy?'检索进行中':'开始联网检索','search','primary',!cli.ready||busy?'disabled':'')}
+      ${btn('pool-start',data.recheckActive?'正在复核岗位':busy?'检索进行中':'开始联网检索','search','primary',blocked(data)?'disabled':'')}
     </div>
   </section>`
 }
@@ -69,11 +118,9 @@ function contextPanel(ctx) {
   const strategy = ['核心','相邻','探索'].map((name,i)=>
     `<span>${name} <b>${count(ctx.strategy?.[i])}%</b></span>`).join('')
   const lines = [['interests','研究兴趣'],['hard','硬性要求'],['soft','软性偏好'],['avoid','不感兴趣']]
-  const terms = (name,values) => `<div class="pool-term">
-    <h3>${name}</h3><div class="pool-words">${values?.length
-      ? values.map(t=>`<span>${h(t)}</span>`).join('')
-      : '<small class="muted">暂无建议关键词</small>'}</div></div>`
-  return `<section class="panel pad pool-context">
+  const terms = (name,values) => values?.length ? `<div class="pool-term">
+    <h3>${name}</h3><div class="pool-words">${values.map(t=>`<span>${h(t)}</span>`).join('')}</div></div>` : ''
+  return `<section class="pool-context">
     <div class="spread"><h2>本次检索依据</h2><a class="textlink" href="#settings">编辑偏好 ${icon('chevron-right',15)}</a></div>
     <p class="small muted">本地 <span id="pool-total">${count(ctx.total)}</span> 个岗位 · 已评价 ${count(ctx.evaluated)} 个 · 已比较 ${count(ctx.pairs)} 对</p>
     <div class="pool-mix">${strategy}</div>
@@ -83,7 +130,7 @@ function contextPanel(ctx) {
     ${terms('优先检索',ctx.increase)}${terms('降低优先级',ctx.decrease)}
     <p id="pool-fresh" class="small muted" ${ctx.fresh?'':'hidden'}>近期检索中至少一半岗位重复，下次将优先找近 30 天新发或更新的公告。</p>
     <details class="pool-explicit"><summary>查看手动设置的要求</summary>
-      <dl>${lines.map(([key,name])=>`<dt>${name}</dt><dd>${h(ctx.explicit?.[key]||'未设置')}</dd>`).join('')}</dl>
+      <dl>${lines.map(([key,name])=>`<dt>${name}</dt><dd>${h(ctx.explicit?.[key])}</dd>`).join('')}</dl>
     </details>
   </section>`
 }
@@ -99,7 +146,7 @@ function progress(data) {
   if (!run) return ''
   return `<div class="pool-running spread">
     <div>
-      <b class="row">${icon('search',17)}${h(run.batch)} · ${states[run.status]}</b>
+      <b class="row">${icon('search',17)}${h(run.batch)} · ${modeName(run)} · ${states[run.status]}</b>
       <p class="small">${h(run.message)}${run.searches?` · 已调用网页检索 ${count(run.searches)} 次`:''}</p>
       <p class="small muted">已运行 <span id="pool-elapsed">${elapsed(run)}</span> · 首次连接可能需要几分钟。保持本地服务运行即可离开此页。</p>
     </div>
@@ -136,27 +183,27 @@ function poolItem(item,run) {
   const properties = [
     ['研究摘要',item.description],['导师与团队',item.advisor],['研究方向',item.direction],
     ['研究方法',item.methods],['资助',item.funding],['语言要求',item.language],
-    ['申请条件',item.eligibility],['岗位状态',({open:'公告开放',uncertain:'未确认开放',lead:'导师线索',closed:'已关闭'})[item.source_status]],['岗位编号',item.external_id],
-    ['来源依据',item.evidence],['核查时间',item.checked_at]
+    ['申请条件',item.eligibility],['岗位状态',({open:'公告开放',lead:'招生线索',closed:'已关闭',excluded:'不符合条件'})[item.source_status]],['岗位编号',item.external_id],
+    ['联合核验',item.skill_checks],['来源依据',item.evidence],['核查时间',item.checked_at]
   ]
   if (!S.settings.blind) properties.push(['匹配理由',item.reason])
   const detail = properties.filter(([,value])=>value!=null && value!=='')
     .map(([label,value])=>`<dt>${label}</dt><dd>${h(value)}</dd>`).join('')
-  const deadline = item.deadline==='rolling'?'滚动受理':item.deadline==='unknown'?'日期未知':item.deadline
+  const deadline = item.deadline==='rolling'?'滚动受理':sourceText(item.deadline)
   return `<article class="pool-item">
     <div class="pool-line">
       <div>
         <div class="row small muted">
           <span class="pool-badge ${kind==='added'?'pool-green':kind==='review'?'amber':''}">${categories[kind]}</span>
-          <span>${h(item.school||'学校未知')}${item.country?` · ${h(item.country)}`:''}</span>
+          <span>${joined(item.school,item.country)}</span>
           ${!S.settings.blind && item.score!=null?`<span>AI ${h(item.score)} / 10</span>`:''}
         </div>
-        <h3>${h(item.title||'岗位名称未知')}</h3>
+        ${item.title?`<h3>${h(item.title)}</h3>`:''}
         <p class="small muted">${h(excludedReason(item,kind))}</p>
       </div>
       <div class="pool-source small">
-        <span>${icon('calendar-event',16)}${h(deadline||'日期未知')}</span>
-        ${safeLink(item.url,'岗位来源')||'<span class="muted">缺少来源</span>'}
+        ${deadline?`<span>${icon('calendar-event',16)}${h(deadline)}</span>`:''}
+        ${safeLink(item.url,'岗位来源')}
       </div>
     </div>
     ${detail?`<details><summary>查看详情与依据</summary><dl>${detail}</dl></details>`:''}
@@ -168,7 +215,10 @@ function results(run) {
     <h3>暂无检索记录</h3><p>检索完成后，这里会显示新增岗位和未收录原因。</p></div>`
   const more=run.supplement
   const extra=more?.requested && !more.failed?` · 补搜返回 ${count(more.returned)} 条`:''
-  const meta=`<span class="pool-meta muted small">${time(run.created_at)} · ${run.refill?'新增':'检索'}上限 ${count(run.limit)} 条${extra}${active(run)?'':` · 网页检索 ${count(run.searches)} 次`}</span>`
+  // Always use the saved manifest here, even after a skill update or removal.
+  const mode=run.mode==='skills'?btn('pool-rules',modeName(run),'info-circle','ghost',
+    `data-run-id="${h(run.id)}" aria-label="查看本轮三技能联合检索的规则指纹"`):modeName(run)
+  const meta=`<span class="pool-meta small muted">${mode} · ${time(run.created_at)} · ${run.refill?'新增':'检索'}上限 ${count(run.limit)} 条${extra}${active(run)?'':` · 网页检索 ${count(run.searches)} 次`}</span>`
   if (active(run)) return meta
   if (run.status==='failed'||run.status==='cancelled') {
     return `<div class="pool-ended">
@@ -180,7 +230,7 @@ function results(run) {
   // New in a legacy preview only meant eligible for import. The stored indices
   // distinguish jobs that actually entered the local pool from old omissions.
   const groups = {added:[],duplicate:[],expired:[],review:[],historical:[]}
-  for (const item of run.items) groups[outcome(run,item)].push(item)
+  for (const item of run.items) groups[outcome(run,item)].push(sourceView(item))
   const total = groups.added.length
   const reasons = new Map()
   for (const item of groups.review) {
@@ -236,7 +286,7 @@ async function syncJobs(data,epoch,committed=false) {
 function schedule(epoch) {
   if (generation!==epoch) return
   clearTimeout(timer)
-  if (S.page==='pool' && taskList?.runs.some(active)) {
+  if (S.page==='pool' && (taskList?.runs.some(active)||taskList?.recheckActive)) {
     timer=setTimeout(()=>reload(epoch),3000)
   }
 }
@@ -252,7 +302,8 @@ async function reload(epoch,recheck=false) {
     await syncJobs(data,epoch,Boolean(committed))
     if (epoch!==generation || S.page!=='pool' || !$('#pool-results')) return
     taskList=data
-    showing=byRunId(data.runs,before?.id)||data.runs[0]
+    const addedRun=data.runs[0] && !byRunId(old.runs,data.runs[0].id)
+    showing=addedRun && before?.id===old.runs[0]?.id ? data.runs[0] : byRunId(data.runs,before?.id)||data.runs[0]
     $('#pool-total').textContent=count(data.context.total)
     $('#pool-fresh').hidden=!data.context.fresh
     if (committed && showing?.id!==committed.id) toast(`本次检索新增 ${count(committed.imported)} 个岗位，可在检索记录中查看`)
@@ -271,9 +322,13 @@ async function reload(epoch,recheck=false) {
       info.classList.toggle('amber',!data.codex.ready)
       info.classList.toggle('muted',data.codex.ready)
     }
+    if (recheck || JSON.stringify(old.skills)!==JSON.stringify(data.skills)) {
+      $('#pool-modes').innerHTML=modeControls(data)
+    }
+    $('#pool-form-title').textContent=running?'下次检索设置':'新建检索'
     const start=$('[data-act="pool-start"]')
-    start.disabled = !data.codex.ready || data.runs.some(active)
-    start.innerHTML=icon('search')+(data.runs.some(active)?'检索进行中':'开始联网检索')
+    start.disabled = blocked(data)
+    start.innerHTML=icon('search')+(data.recheckActive?'正在复核岗位':running?'检索进行中':'开始联网检索')
     if (before?.id!==showing?.id || before?.status!==showing?.status ||
         !active(showing) && before?.updated_at!==showing?.updated_at) {
       $('#pool-results').innerHTML=results(showing)
@@ -288,7 +343,7 @@ async function reload(epoch,recheck=false) {
 export async function poolPage() {
   const epoch=++generation
   clearTimeout(timer)
-  const headingHTML=heading('更新候选池','按你的偏好检索，自动核验并将符合条件的新岗位加入未筛选池。')
+  const headingHTML=heading('更新候选池','按偏好检索，自动核验、查重并加入未筛选池')
   try {
     const data=await api(endpoint)
     if (epoch!==generation) return ''
@@ -301,7 +356,7 @@ export async function poolPage() {
       <div class="pool-grid">${launchForm(data)}${contextPanel(data.context)}</div>
       <p id="pool-alert" role="alert" class="red"></p>
       <div id="pool-progress" role="status">${progress(data)}</div>
-      <section class="panel pad pool-output">
+      <section class="pool-output">
         <div class="spread"><h2>检索结果</h2><div id="pool-menu">${historyMenu(data.runs)}</div></div>
         <div class="pool-run" id="pool-results">${results(showing)}</div>
       </section></div>`
@@ -319,6 +374,13 @@ export function leavePool() {
 
 export function poolEvents() {
   const view=$('#view')
+  // A task initiated in Codex uses the same local service. Catch up on return
+  // without redrawing the form or creating a new paid search.
+  window.addEventListener('focus',()=>{
+    if (S.page==='pool' && taskList && $('#pool-results') && !$('[data-act^="pool-"][aria-busy]')) {
+      reload(++generation)
+    }
+  })
   view.addEventListener('input',({target:el})=>{
     if (el.id==='pool-focus') {
       draft.focus=el.value
@@ -331,6 +393,13 @@ export function poolEvents() {
     }
   })
   view.addEventListener('change',({target:el})=>{
+    if (el.id==='pool-mode') {
+      draft.mode=el.value
+      localStorage.setItem('poolSearchMode',draft.mode)
+      $('#pool-mode-hint').innerHTML=modeHint(taskList)
+      const start=$('[data-act="pool-start"]')
+      start.disabled=blocked(taskList)||start.hasAttribute('aria-busy')
+    }
     if (el.id==='pool-history') {
       showing=byRunId(taskList.runs,el.value)
       $('#pool-results').innerHTML=results(showing)
@@ -341,6 +410,10 @@ export function poolEvents() {
 export async function poolAction(action,el) {
   if (action==='pool-retry') return render()
   if (action==='pool-recheck') return reload(++generation,true)
+  if (action==='pool-rules') {
+    const run=byRunId(taskList.runs,el.dataset.runId)
+    return modal(run?'本轮使用的检索规则':'本机技能检索规则',rulesInfo(run?run.skills:taskList.skills))
+  }
   if (action==='pool-toggle') {
     const evidence=$('#pool-evidence')
     evidence.hidden=!evidence.hidden
@@ -360,9 +433,10 @@ export async function poolAction(action,el) {
   if (action==='pool-start') {
     const limit=$('#pool-limit'),focus=$('#pool-focus')
     if (!limit.reportValidity() || !focus.reportValidity()) return
-    if (!taskList.codex.ready || taskList.runs.some(active)) return
+    if (blocked(taskList)) return
     url=endpoint+'/start'
     body={limit:limit.valueAsNumber,focus:focus.value.trim(),refill:$('#pool-refill').checked}
+    if (supportsModes(taskList)) body.mode=draft.mode
   } else if (action==='pool-stop') {
     url=runPath({id:el.dataset.id})+'/cancel'
     body={}
@@ -387,7 +461,7 @@ export async function poolAction(action,el) {
     throw error
   } finally {
     if (el.isConnected) {
-      el.disabled=false
+      el.disabled=action==='pool-start' && taskList && blocked(taskList)
       el.removeAttribute('aria-busy')
     }
   }

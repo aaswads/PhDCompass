@@ -1,0 +1,59 @@
+.ct-page,.ct-grid,.ct-profile,.ct-draft,.ct-history,.ct-job>div{min-width:0;overflow-wrap:anywhere}
+.ct-page{gap:24px}
+.ct-job{padding-bottom:18px;border-bottom:1px solid var(--rule)}
+.ct-reminders{width:34%;min-width:280px;padding-left:clamp(20px,2.5vw,36px);border-left:1px solid var(--rule)}
+.ct-reminders h2{font-size:15px}
+.ct-reminders button{padding:5px 3px;min-height:32px;font-size:13px}
+.ct-upcoming button{display:flex;justify-content:flex-start;width:100%;gap:14px;font-weight:400;border:0;background:transparent}
+.ct-upcoming button:hover{background:var(--shade)}
+.ct-upcoming time{font-size:12.5px}
+.ct-grid{display:grid;grid-template-columns:minmax(0,.83fr) minmax(0,1.3fr);gap:clamp(22px,2.7vw,48px)}
+.ct-profile,.ct-draft,.ct-history,#ct-form{gap:15px}
+.ct-draft{padding-left:clamp(22px,2.7vw,48px);border-left:1px solid var(--rule)}
+.ct-grid section>.spread:first-child{min-height:36px}
+.ct-source{display:flex;gap:12px;max-height:88px;overflow:auto;white-space:pre-wrap}
+.ct-source span{flex:none}
+.ct-grid label,.ct-two label{display:block;min-width:0;font-size:13px}
+.ct-grid input,.ct-grid textarea,.ct-two input,.ct-two select,#ct-log-form textarea,#ct-copy{width:100%;min-width:0}
+.ct-grid :is(input,textarea,select,button){scroll-margin-bottom:120px}
+.ct-two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
+.ct-reminder{padding-top:14px;border-top:1px solid var(--rule);gap:10px}
+.ct-grid textarea{line-height:1.6}
+#ct-body{font:15px/1.65 Georgia,'Microsoft YaHei UI',serif;padding:15px}
+.ct-grid .row,.ct-log>.row{gap:6px}
+.ct-grid button,.ct-log button,.ct-grid select{font-size:13px;padding:7px 10px;min-height:34px}
+.ct-grid .ct-compose{color:var(--accent);background:var(--wash);border-color:transparent}
+.ct-grid .ct-compose:hover{border-color:var(--accent)}
+.ct-save{position:sticky;bottom:0;z-index:2;background:var(--bg);padding:13px 0;border-top:1px solid var(--rule)}
+.ct-save>span strong{display:none}
+#ct-form[data-work-dirty] .ct-save strong{display:inline-block;margin-right:12px;color:var(--accent)}
+.ct-log{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--rule);padding-top:14px;align-items:flex-start}
+.ct-log>div{min-width:0}
+.ct-log>.row{flex:none}
+.ct-log p{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ct-history details .ct-log{margin-top:14px}
+@media(max-width:1150px){
+ .ct-grid{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+ .ct-grid .spread{gap:8px}
+ .ct-grid button,.ct-grid select{padding-inline:8px}
+}
+@media(max-width:780px){
+ .ct-grid{grid-template-columns:minmax(0,1fr)}
+ .ct-draft{border-left:0;padding-left:0;border-top:1px solid var(--rule);padding-top:20px}
+ .ct-log{flex-wrap:wrap}
+ .ct-profile,.ct-draft{gap:13px}
+ .ct-save{gap:6px}
+ .ct-save>.row{margin-left:auto}
+}
+@media(max-width:740px){
+ .ct-reminders{min-width:0;width:100%;border:0;padding:0}
+}
+@media(max-width:480px){
+ .ct-two{grid-template-columns:minmax(0,1fr)}
+ .ct-save button{font-size:12.5px;padding-inline:8px}
+ .ct-save>.row{gap:4px}
+ .ct-grid button,.ct-log button,.ct-grid select{padding-inline:8px;font-size:12.5px}
+ .ct-page{gap:16px}
+ .ct-draft .spread:last-child{justify-content:flex-end}
+ .ct-draft .spread:last-child>.row{margin-right:auto}
+}

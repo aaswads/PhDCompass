@@ -1,4 +1,5 @@
 import { S, h, icon, api, post, toast, modal, closeModal, refresh, btn, empty, heading, select } from './core.js'
+import {sourceText} from './fields.js'
 
 // Keep a preview and the exact file it describes together until its dialog is closed.
 const previews = new WeakMap()
@@ -44,7 +45,7 @@ export function dataPage() {
   return `${heading('数据中心', '从 Excel 更新岗位，导出筛选结果或备份整个工作台。')}
   <div class="stack">
     <div class="dc-grid">
-      <section class="panel pad dc-box">
+      <section class="dc-box">
         <h2 class="row">${icon('file-spreadsheet', 21)}导入岗位</h2>
         <p class="muted small">选择 .xlsx 文件，先核对字段和疑似重复项。原表保持不变。</p>
         <input id="dc-file" aria-label="选择岗位工作簿" type="file" accept=".xlsx">
@@ -53,7 +54,7 @@ export function dataPage() {
         </div>
         <p class="dc-error" id="dc-file-error" role="alert"></p>
       </section>
-      <section class="panel pad dc-box">
+      <section class="dc-box">
         <h2 class="row">${icon('download', 21)}导出数据</h2>
         <div>
           <p class="small muted">XLSX 和 JSON 包含历史记录，CSV 仅含岗位。</p>
@@ -65,16 +66,16 @@ export function dataPage() {
         </div>
       </section>
     </div>
-    <section class="panel pad dc-box">
+    <section class="dc-box">
       <h2 class="row">${icon('file-text', 21)}导入记录</h2>
       ${batches()}
     </section>
-    <section class="panel pad dc-box">
+    <section class="dc-box">
       <div class="spread dc-head">
         <h2 class="row">${icon('database', 21)}本地备份</h2>
         ${btn('data-backup', '创建备份', 'database-export')}
       </div>
-      <p class="muted small">备份保存在项目的 backups 文件夹，包含全部岗位、行为和设置。恢复前会自动备份当前数据库。</p>
+      <p class="muted small">备份保存在项目的 backups 文件夹，包含全部岗位、设置、材料附件、沟通记录和提醒。请妥善保管。恢复前会自动备份当前数据库。</p>
       ${backups()}
     </section>
   </div>`
@@ -85,7 +86,7 @@ function summary(r) {
   const sheets = Object.entries(r.sheets || {}).map(([name, count]) => `${h(name)} ${h(count)} 条`)
   return `<div class="dc-counts">
       ${counts.map(([key, label]) => `<span>${label} <b>${h(r[key])}</b></span>`).join('')}
-      ${r.conflicts?.length ? `<span>待确认 <b>${r.conflicts.length}</b></span>` : ''}
+      ${r.conflicts?.length ? `<span>疑似重复 <b>${r.conflicts.length}</b></span>` : ''}
     </div>
     <div class="small muted">
       <div>共 ${h(r.total)} 条明细${sheets.length ? '　' + sheets.join(' · ') : ''}</div>
@@ -132,15 +133,15 @@ function mapFields(r) {
 
 function conflictCard({key, title, school, url, candidates, sibling}, index) {
   const options = [['', '选择处理方式'], ['new', '作为独立岗位新增'], ['skip', '跳过这条记录'],
-    ...candidates.map(c => [String(c.id), `合并到 #${c.id} · ${c.title}`])]
+    ...candidates.map(c => [String(c.id), [`合并到 #${c.id}`,sourceText(c.title)].filter(Boolean).join(' · ')])]
   return `<div class="dc-conflict">
-    <div class="small muted">${h(key)}　${h(school)}</div>
-    <strong>${h(title)}</strong>
-    ${sibling ? `<p class="small">与 ${h(sibling.key)} 的「${h(sibling.title)}」共用岗位编号。</p>` : ''}
+    <div class="small muted">${h(key)}　${h(sourceText(school))}</div>
+    <strong>${h(sourceText(title))}</strong>
+    ${sibling ? `<p class="small">与 ${h(sibling.key)} ${h(sourceText(sibling.title))} 共用岗位编号。</p>` : ''}
     <details><summary class="small">查看对照</summary>
-      <p class="small muted">导入链接　${h(url || '未提供')}</p>
-      ${candidates.map(c => `<div class="small">#${h(c.id)}　${h(c.school)}　${h(c.title)}
-        <p class="muted">${h(c.url || '未提供链接')}</p></div>`).join('')}
+      ${url?`<p class="small muted">导入链接　${h(url)}</p>`:''}
+      ${candidates.map(c => `<div class="small">#${h(c.id)}　${h(sourceText(c.school))}　${h(sourceText(c.title))}
+        <p class="muted">${h(c.url)}</p></div>`).join('')}
     </details>
     ${select(`dc-choice-${index}`, options, '', `required aria-label="处理第 ${index + 1} 条疑似重复" data-choice="${h(key)}"`)}
   </div>`
@@ -152,10 +153,10 @@ function preview(file, result, overrides) {
       <table><thead><tr><th>位置</th><th>学校</th><th>岗位名称</th><th>匹配度</th><th>截止日期</th></tr></thead>
       <tbody>${r.samples.map(s => `<tr>
         <td>${h(s.sheet)}!${h(s.row)}</td>
-        <td class="dc-name">${h(s.school || '未知')}</td>
-        <td class="dc-name">${h(s.title)}</td>
-        <td>${h(s.score ?? '未知')}</td>
-        <td>${h(s.deadline || '未确定')}</td></tr>`).join('')}
+        <td class="dc-name">${h(sourceText(s.school))}</td>
+        <td class="dc-name">${h(sourceText(s.title))}</td>
+        <td>${h(sourceText(s.score))}</td>
+        <td>${h(sourceText(s.deadline))}</td></tr>`).join('')}
       </tbody></table></div>` : ''
   modal('导入预览', `<div class="stack" id="dc-preview">
     <div class="dc-name"><strong>${h(file.name)}</strong>　${size(file.size)}</div>
@@ -228,7 +229,7 @@ export async function dataAction(action, el) {
   if (action === 'data-restore') {
     modal('恢复本地备份', `<div class="stack">
       <p class="dc-name">${h(backup.name)}</p>
-      <p>此操作将用所选备份替换当前的岗位、筛选记录和设置。恢复前会保留一份当前数据库的备份。</p>
+      <p>此操作会替换当前的岗位、筛选记录、设置、材料附件、联系资料和提醒。恢复前会保留一份当前数据库的备份。</p>
       <p class="dc-error" role="alert"></p>
       <div class="dc-footer">
         ${btn('data-cancel', '取消', '', 'ghost')}
@@ -251,6 +252,7 @@ export async function dataAction(action, el) {
       toast('已创建本地备份')
     } else if (action === 'data-restore-confirm') {
       await post('/api/restore', {name: backup.name, confirm: true})
+        S.workJob=null
       closeModal()
       await refresh()
       toast('已恢复备份，原数据库已另存')

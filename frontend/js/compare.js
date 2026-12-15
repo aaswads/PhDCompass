@@ -1,8 +1,9 @@
 import {
-  S, $, h, icon, post, toast, modal, closeModal, refresh, btn, empty, heading, select,
+  S, $, h, icon, post, toast, modal, closeModal, refresh, btn, empty, heading, select, joined,
   act, render, jobSummary, goBtn, byId, isCandidate, isActionable
 } from './core.js'
 import {reasons} from './discovery.js'
+import {sourceText} from './fields.js'
 
 const pairKey = (a,b) => [Math.min(a,b), Math.max(a,b)].join('/')
 let activePair = null
@@ -79,7 +80,7 @@ export function suggestPair(pool, ratedPairs, roundPairs, round) {
 }
 
 function restriction(job) {
-  if (!isCandidate(job)) return job.application
+  if (!isCandidate(job)) return sourceText(job.application)
   if (job.eligible===0) return '条件不满足'
   if (job.days!=null && job.days<0) return '已过期'
   if (job.effective_track==='paused') return '已暂停'
@@ -112,13 +113,13 @@ function rankingRow(job) {
   const stats = job.comparison
   return `<tr><td>
     <button type="button" class="ghost" data-act="detail" ${byId(job)}>${h(job.title)}</button>
-    <div class="muted small">#${job.id} · ${h(job.school)}</div>
+    <div class="muted small">${joined('#'+job.id,job.school)}</div>
     <div class="small cmp-mobile-stats">${recordText(stats)} · 有效 ${stats.rated} 次<br>
       跳过 ${stats.passes} · 双弃 ${stats.neither} · ${stats.opponents} 个对手</div></td>
     <td class="cmp-stats">${recordText(stats)}<div class="muted small">跳过 ${stats.passes} · 双弃 ${stats.neither}</div></td>
     <td class="cmp-stats">${stats.rated} / ${stats.total}<div class="muted small">${stats.opponents} 个对手</div></td>
-    <td>${stats.rated?job.elo.toFixed(1):'未知'}</td>
-    <td><strong>${job.interest_estimate??'未知'}</strong>${stats.rated && stats.opponents<5?'<div class="muted small">样本少</div>':''}</td></tr>`
+    <td>${stats.rated?job.elo.toFixed(1):''}</td>
+    <td><strong>${job.interest_estimate??''}</strong>${stats.rated && stats.opponents<5?'<div class="muted small">样本少</div>':''}</td></tr>`
 }
 
 function ranks(pool) {
@@ -140,7 +141,7 @@ function scopeButton(key,label,iconName,selected) {
 }
 
 function selectPair(all) {
-  const options = all.map(job=>[job.id,`#${job.id} · ${restriction(job)||'可比较'} · ${job.school} · ${job.title}`])
+  const options = all.map(job=>[job.id,['#'+job.id,restriction(job)||(isActionable(job)?'可比较':''),job.school,job.title].filter(Boolean).join(' · ')])
   const control = side=>select('cmp-'+side,[['','请选择岗位'],...options],'','required')
   modal('指定两个待选岗位',`<div class="stack cmp-dialog">
     <p class="muted">可选择已比较过的组合，也可包含已投、暂停或已过期的岗位。本次评价后回到原范围。</p>
@@ -157,7 +158,7 @@ function neitherDialog() {
 }
 
 export function comparePage() {
-  const all = S.jobs.filter(j=>j.state==='shortlist')
+  const all = S.jobs.filter(j=>!j.duplicate_of&&j.state==='shortlist')
   const fav = all.filter(j=>j.favorite)
   const available = all.filter(isActionable)
   const mode = S.onlyFav?'fav':fullPool?'all':'active'
@@ -173,19 +174,20 @@ export function comparePage() {
   const pair = ids?.map(id=>all.find(job=>job.id===id))
   activePair = pair?.every(Boolean) && pair[0]!==pair[1] ? {round,ids,manual:!!manual} : null
 
-  const undo = btn('cmp-undo','撤销比较','arrow-back-up','',S.progress.undo==='compare'?'':'disabled')
-  const newRound = btn('round','开始新一轮','arrows-shuffle','','data-page="compare"')
-  const header = heading('成对比较','默认排除已投、过期、不满足条件、已暂停和仅有导师线索的岗位。可随时结束。',undo+newRound)
+  const undo = btn('cmp-undo','撤销','arrow-back-up','ghost',S.progress.undo==='compare'?'':'disabled')
+  const newRound = btn('round','新一轮','arrows-shuffle','ghost','data-page="compare"')
+  const header = heading('成对比较',`第 ${round} 轮 · 已看 ${S.progress.pairs.length} 对`,goBtn('home','回到今日','arrow-left','ghost'))
   const toolbar = `<div class="cmp-controls-area">
     <div class="spread cmp-toolbar"><div class="cmp-scope">
       ${scopeButton('active','可推进 '+available.length,'check',mode)}
       ${scopeButton('fav','心动 '+fav.length,'heart',mode)}
       ${scopeButton('all','全部待选 '+all.length,'bookmark',mode)}
-    </div>${btn('cmp-pick','指定二人','scale','',all.length<2?'disabled':'')}</div>
+    </div><div class="row cmp-tools">${undo}${newRound}${btn('cmp-pick','指定岗位','scale','',all.length<2?'disabled':'')}</div></div>
     <div class="spread small muted">
       <span title="只统计目前范围内岗位之间的胜、平、负。相同组合只算一对，未比较的岗位各自成组。">
         范围内累计有效 ${recommendation.edges} 对 · ${recommendation.groups} 个独立组</span>
-      <span>第 ${round} 轮 · 全部范围已看 ${S.progress.pairs.length} 对</span></div>
+      <details class="cmp-rules"><summary>比较范围说明</summary>
+        <p>可推进范围排除已投、过期、条件不满足、已暂停和仅有导师线索的岗位。选择心动、全部待选或指定岗位可改变范围。</p></details></div>
   </div>`
   let body
   if (manual && !activePair) {
@@ -247,7 +249,7 @@ export function tagsPage() {
       ${tags.map(t=>tagRow(t,counts.get(t.id))).join('')}`
   })
   return header+`<div class="stack"><div class="row cmp-filters">${filters}</div>
-    <div class="panel table-wrap"><table class="cmp-tags">
+    <div class="table-wrap"><table class="cmp-tags">
       <thead><tr><th>标签名称</th><th>自动识别</th><th>人工确认</th><th>操作</th></tr></thead>
       ${groups.map(group=>`<tbody>${group}</tbody>`).join('')}
     </table></div></div>`
@@ -322,7 +324,7 @@ export async function compareAction(action,el) {
     }
     activePair = null
   } else if (kind==='pick') {
-    return selectPair(S.jobs.filter(job=>job.state==='shortlist'))
+    return selectPair(S.jobs.filter(job=>!job.duplicate_of&&job.state==='shortlist'))
   } else if (kind==='start') {
     const a=$('#cmp-a'), b=$('#cmp-b')
     if (!a.reportValidity() || !b.reportValidity()) return

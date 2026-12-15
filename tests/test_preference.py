@@ -50,6 +50,15 @@ class FeedbackTest(unittest.TestCase):
     def row(self, name="HCI"):
         return next(r for r in self.profile()["rows"] if r["name"] == name)
 
+    def test_placeholder_funding_and_rank_are_not_categories(self):
+        jobs = self.jobs()
+        jobs[0].update(qs="机构不适用，授位院校待确认", funding="国际全奖待审核")
+        jobs[1].update(qs="待核", funding="待确认")
+        p = analyze(self.db, self.config, jobs)
+        rows = {r["name"]: r["total"] for r in p["rows"] if r["dimension"] in ("资助类型", "排名")}
+        self.assertEqual(rows, {"QS 51–100": 2, "全奖": 2})
+        self.assertEqual(p["total"], 4)
+
     def test_import_status_exposure_skip_and_application_are_not_votes(self):
         self.db.execute("UPDATE jobs SET state='archived' WHERE id=4")
         self.act("expose", [1])
@@ -230,6 +239,9 @@ class FeedbackTest(unittest.TestCase):
         self.assertNotIn("ranking", profile)
         self.assertNotIn("_tag_aliases", profile)
         report = output("report").decode()
+        self.assertIn("留空", report)
+        self.assertIn("不写占位", report)
+        self.assertNotIn("标注待核实", report)
         self.assertIn("个人排序回测", report)
         self.assertIn("标签偏好变化", report)
         self.assertIn("检索批次反馈", report)

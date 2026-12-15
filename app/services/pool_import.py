@@ -30,7 +30,8 @@ _COLUMNS = {
 _INPUTS = tuple(k for k in _COLUMNS if k not in {"source", "search_batch"})
 _INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 _UNKNOWN = {"", "unknown", "n/a", "na", "none", "null", "tbc", "tbd", "-", "未提供",
-            "无", "待确认", "待核实", "未列明", "未公布", "未知", "不详"}
+            "无", "待确认", "待核实", "待核", "待审核", "待复核", "待定", "待补充",
+            "未列明", "未公布", "未知", "不详"}
 _ROLLING = re.compile(r"rolling|until (?:the (?:post|position|vacancy) is )?filled|招满|滚动|常年受理", re.I)
 _CLOSED = re.compile(
     r"已截止|已关闭|停止(?:接受|受理|申请)|名额已满|已招满|不再(?:接受|受理)|已过期|已结束招聘|"
@@ -44,7 +45,7 @@ _CONFLICT = re.compile(
     r"(?:conflicting|inconsistent) (?:deadlines|sources|dates|status)", re.I)
 _LEAD = re.compile(r"仅供套磁|仅有导师线索|只有导师主页|仅为导师线索|expression of interest only", re.I)
 _UNVERIFIED = re.compile(
-    r"待核|待确认|待验证|未确认|未(?:能)?核实|未证实|无法确认|仅(?:供)?(?:套磁|线索|联系)|"
+    r"待核|待确认|(?<!等)待(?:审核|复核)|待验证|未确认|未(?:能)?核实|未证实|无法确认|仅(?:供)?(?:套磁|线索|联系)|"
     r"(?:没有|未见|无|未提供|缺少|未找到)(?:明确|具体|有效|可用)?(?:申请|招生|岗位|入口|名额)|"
     r"尚未开放|未开放|未(?:明确|公布)(?:申请|招生)|不接受申请|"
     r"not (?:currently |yet )?(?:open|accepting|verified|confirmed)|"
@@ -107,6 +108,10 @@ def _normalize(candidate):
             value = value.strip()
         values[key] = value
     values["source_status"] = values.pop("status")
+    for field in ("skill_checks", "screen_note"):
+        note = candidate.get(field)
+        if isinstance(note, str) and note and not _INVALID.search(note):
+            values[field] = note[:1200]
     error = "字段缺失或格式错误　" + "、".join(problems) if problems else ""
     return values, error
 
@@ -116,8 +121,10 @@ def _screen(item, today):
     deadline, checked = _iso(item["deadline"]), _iso(item["checked_at"])
     if status == "closed" or deadline and deadline < today:
         return "expired", "已经截止或明确停止招生", False
+    if status == "excluded":
+        return "review", "不符合明确的检索条件", False
     if status == "lead" or _LEAD.search(evidence):
-        return "review", "仅有导师线索，没有正式申请路径", False
+        return "review", "仅有招生线索，没有正式申请路径", False
     if status not in ("open", "uncertain") or any(
             item[k].casefold() in _UNKNOWN for k in ("title", "school")):
         return "review", "学校、岗位名称或招生状态无效", False
@@ -133,6 +140,8 @@ def _screen(item, today):
         return "review", "来源对截止日期或受理状态的说明不一致", True
     if closed:
         return "expired", "来源明确显示停止招生", False
+    if status == "uncertain" and item.get("screen_note"):
+        return "review", item["screen_note"], True
     if checked < today:
         return "review", "来源核验日期早于本次检索", True
     if (status == "uncertain" or _UNVERIFIED.search(evidence)
@@ -174,6 +183,21 @@ def _title_codes(title):
                      and not re.fullmatch(r"(?:19|20)\d{2}(?:[-./]\d{1,4}){0,2}", token))
 
 
+def _topics(title, advisor):
+    """An imported title may contain a supervisor prefix and a second language."""
+    title = excel_import._norm(title)
+    parts = re.split(r"\||\s+/\s+", title)
+    parts += [re.sub(r"\([^()]+\)$", "", part) for part in parts]
+    parts.extend(re.findall(r"\(([^()]+)\)", title))
+    return frozenset(key for text in parts if (key := _key(text)) and len(key) >= 6
+                     and key not in advisor and not _title_codes(text))
+
+
+def _site(host):
+    # Only for matching records. Never broaden URL validation or source checks.
+    return re.sub(r"^(?:cdn|jobs|careers|www\d+)\.(?=[^.]+\.)", "", host)
+
+
 @dataclass(frozen=True)
 class _Identity:
     schools: frozenset
@@ -181,37 +205,82 @@ class _Identity:
     number: str
     title_codes: frozenset
     url: tuple | None
+    advisor: str
+    topics: frozenset
 
     @classmethod
     def of(cls, item):
         number = _LABEL.sub("", _code_text(str(item.get("external_id") or ""))).strip("# ")
-        return cls(_schools(item.get("school")), _key(item.get("title")),
+        advisor = excel_import._norm(item.get("advisor"))
+        advisor = "" if advisor in _UNKNOWN else _key(re.sub(r"\b(?:prof(?:essor)?|dr)\.?\s+", "", advisor))
+        title = item.get("title")
+        return cls(_schools(item.get("school")), _key(title),
                    "" if number in _UNKNOWN else number,
-                   _title_codes(item.get("title")), _url_key(item.get("url")))
+                   _title_codes(title), _url_key(item.get("url")), advisor, _topics(title, advisor))
+
+    def shared_codes(self, other):
+        common = (self.title_codes | {self.number}) & (other.title_codes | {other.number})
+        return common - {""}
+
+    def conflicting_codes(self, other):
+        if self.number and other.number and self.number != other.number:
+            return True
+        if self.title_codes and other.title_codes and self.title_codes.isdisjoint(other.title_codes):
+            return True
+        return bool((self.number or self.title_codes) and (other.number or other.title_codes)
+                    and not self.shared_codes(other))
+
+    def alternate_title(self, other):
+        # A shared subtitle, such as a programme or a supervisor name, is not enough.
+        return self.title in other.topics or other.title in self.topics
+
+    def similar_title(self, other):
+        if min(len(self.title), len(other.title)) < 8:
+            return False
+        a, b = self.title[:512], other.title[:512]
+        if min(len(a), len(b)) * 2 < .9 * (len(a) + len(b)):
+            return False
+        return SequenceMatcher(None, a, b).ratio() >= .9
+
+    def same_detail(self, other):
+        if not (self.url and other.url and self.url[1:] == other.url[1:] and (self.url[1] or self.url[2])):
+            return False
+        return (_site(self.url[0]) == _site(other.url[0])
+                or bool(self.schools & other.schools and len(self.url[1]) >= 16))
 
     def match(self, other):
         school = bool(self.schools & other.schools)
-        title = self.title == other.title
+        title = bool(self.title and self.title == other.title)
         same_url = bool(self.url and self.url == other.url)
         same_number = bool(self.number and self.number == other.number)
-        if self.number and other.number and not same_number and (same_url or school and title):
-            return "review", "同一链接或同校同名岗位出现不同编号"
+        detail = self.same_detail(other)
+        advisor = bool(self.advisor and self.advisor == other.advisor)
+        if self.conflicting_codes(other):
+            if same_url or detail or school and (title or same_number):
+                return "review", "同一链接或同校同名岗位出现不同编号"
+            return None
         if school and same_url and (
                 self.number in other.title_codes or other.number in self.title_codes
                 or (not self.number and not other.number and self.title_codes & other.title_codes)):
             return "duplicate", "学校、详情链接和标题中的完整项目编号一致"
         if school and (title or same_number):
             return "duplicate", "已有同校同名岗位或相同岗位编号"
+        if detail and (title or self.shared_codes(other)):
+            return "duplicate", "详情路径相同且岗位名称或完整项目编号一致"
+        if detail and advisor:
+            return "review", "详情路径和导师一致，课题名称不同"
+        if (school or advisor) and (self.alternate_title(other) or self.shared_codes(other)):
+            return "review", "学校或导师相同，课题名称或项目编号有重合"
         if same_url:
             return ("duplicate", "相同链接和岗位名称") if title else ("review", "共用招生链接，课题可能不同")
+        if detail:
+            return "review", "不同域名下的详情路径相同"
         if same_number:
             return "review", "编号相同但学校不同"
         if title and len(self.title) >= 18:
             return "review", "已有同名课题，学校名称不同"
-        if school and not (self.number and other.number) and min(len(self.title), len(other.title)) >= 8:
-            a, b = self.title[:512], other.title[:512]
-            if SequenceMatcher(None, a, b).ratio() >= .9:
-                return "review", "同校课题标题相近"
+        if school and self.similar_title(other):
+            return "review", "同校课题标题相近"
         return None
 
 
@@ -278,8 +347,11 @@ def workbook(candidates, batch):
     ws.freeze_panes = "C2"
     ws.sheet_view.showGridLines = False
     widths = {"school": 36, "title": 55, "description": 65, "reason": 48, "url": 50,
-              "evidence": 55, "eligibility": 45, "search_batch": 34, "funding": 40}
-    for column, (key, title) in enumerate(_COLUMNS.items(), 1):
+              "evidence": 55, "eligibility": 45, "search_batch": 34, "funding": 40, "skill_checks": 55}
+    columns = dict(_COLUMNS)
+    if any(isinstance(c, dict) and c.get("skill_checks") for c in candidates):
+        columns["skill_checks"] = "联合核验"
+    for column, (key, title) in enumerate(columns.items(), 1):
         ws.column_dimensions[get_column_letter(column)].width = widths.get(key, 24)
         cell = ws.cell(1, column, title)
         cell.font = Font(name="Helvetica Neue", size=10, bold=True)
@@ -293,8 +365,8 @@ def workbook(candidates, batch):
         if error or item["source_status"] != "open":
             raise ValueError(error or "只允许导出确认开放的新增岗位")
         item.update(status=item["source_status"], source="Codex", search_batch=batch)
-        for column, key in enumerate(_COLUMNS, 1):
-            value = item[key]
+        for column, key in enumerate(columns, 1):
+            value = item.get(key, "")
             cell = ws.cell(row, column, value)
             if isinstance(value, str):
                 cell.data_type = "s"

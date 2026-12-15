@@ -1,5 +1,5 @@
 .cmp-toolbar, .cmp-votes, .cmp-filters { flex-wrap: wrap; gap: 10px; }
-.cmp-scope { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); }
+.cmp-scope { display:inline-flex; gap:4px; }
 .cmp-scope button { background: transparent; border-color: transparent; color: var(--muted); }
 .cmp-scope button[aria-pressed=true], .cmp-filters button[aria-pressed=true] {
   background: var(--soft);
@@ -10,7 +10,7 @@
   grid-template-columns: repeat(2, minmax(0,1fr));
   gap: 18px;
 }
-.cmp-card { display: flex; flex-direction: column; gap: 11px; overflow-wrap: anywhere; }
+.cmp-card { border-radius:14px; display: flex; flex-direction: column; gap: 11px; overflow-wrap: anywhere; }
 .cmp-card > .spread { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
 .cmp-card > .spread strong { color: var(--accent); }
 .cmp-card > .primary { width: 100%; margin-top: auto; }
@@ -20,7 +20,9 @@
 .cmp-card .summary .spread:last-child { margin-top: 0; padding-top: 8px; }
 .cmp-card .summary p, .cmp-card .itemline { line-height: 1.6; }
 .cmp-votes { justify-content: center; }
-.cmp-ranks { min-width: 0; }
+.cmp-ranks { min-width:0; border:none; border-radius:0; background:transparent; border-top:1px solid var(--rule) }
+.cmp-ranks>summary{padding-inline:0}
+.cmp-ranks>p{margin-inline:0}
 .cmp-ranks summary { cursor: pointer; padding: 17px 20px; font-weight: 600; }
 .cmp-ranks p { margin: 0 20px 16px; line-height: 1.6; }
 .cmp-ranks th:not(:first-child), .cmp-ranks td:not(:first-child) {
@@ -42,7 +44,7 @@
 .cmp-tags th:not(:first-child), .cmp-tags td { text-align: center; font-variant-numeric: tabular-nums; }
 .cmp-tags th:first-child { width: 54%; overflow-wrap: anywhere; white-space: normal; }
 .cmp-tags tbody th { background: transparent; color: var(--text); font-weight: 500; }
-.cmp-tags tbody .cmp-group th { background: var(--bg); font-weight: 650; }
+.cmp-tags tbody .cmp-group th { background:var(--wash);font-weight:600;color:var(--accent) }
 .cmp-group span { margin-left: 5px; font-weight: 450; }
 .cmp-tags td, .cmp-tags tbody th { padding-block: 7px; }
 .cmp-tags .cmp-controls { white-space: nowrap; }
@@ -54,7 +56,14 @@
 .cmp-dialog label > * { width: 100%; }
 .cmp-dialog .row { justify-content: flex-end; }
 .cmp-controls-area {display:grid;gap:12px;min-width:0}
-.cmp-guidance {display:flex;align-items:center;gap:8px;color:var(--accent);padding:10px 14px;background:var(--soft);border-radius:9px}
+.cmp-guidance {display:flex;align-items:center;gap:8px;color:var(--accent);padding:0 0 0 12px;border-left:2px solid var(--accent);font-size:13px}
+.cmp-tools{gap:6px}
+.cmp-rules summary{text-align:right}
+.cmp-rules[open]{flex-basis:100%}
+.cmp-rules[open] summary{text-align:left}
+.cmp-rules p{margin-top:7px;line-height:1.7}
+.cmp-view .cmp-guidance>.ico{display:none}
+.cmp-view>.empty{background:var(--wash);border:0}
 .cmp-guidance button {margin-left:auto}
 .cmp-mobile-stats {display:none}
 .cmp-scope {max-width:100%;flex-wrap:wrap}
@@ -82,6 +91,11 @@
   .cmp-tags td, .cmp-tags th, .cmp-ranks td, .cmp-ranks th { padding-inline: 7px; }
 }
 @media (max-width: 540px) {
+  .cmp-tools{width:100%;justify-content:space-between;gap:0}
+  .cmp-tools button{padding-inline:5px;font-size:12px}
+  .cmp-view{gap:13px}
+  .cmp-controls-area{gap:8px}
+  .cmp-toolbar {gap:6px}
   .cmp-scope button svg {display:none}
   .cmp-scope button, .cmp-filters button { padding-inline: 8px; }
   .cmp-ranks table, table.cmp-tags { min-width: 0; width: 100%; }

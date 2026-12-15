@@ -54,7 +54,7 @@ def _suggestions(data):
     funding = str(data.get("funding") or "")
     for name, pattern in PATTERNS.items():
         if name in CATALOG["岗位属性"]:
-            if re.search("待核|不保证|竞争|不含|待确认|未明确|无全奖|无资助|不提供|非全奖|自费|"
+            if re.search("待(?:核|查|审|复核|确认|定|公布|补|落实|院系确认)|不保证|竞争|不含|未明确|无全奖|无资助|不提供|非全奖|自费|"
                          "不确定|未确认|另获|仅覆盖|需另|另申|自筹|未承诺|无全额|未保证|"
                          "not funded|not fully|unfunded|competitive", funding, re.I):
                 continue
@@ -264,7 +264,7 @@ def _edit_fields(fields):
         raise ValueError("兴趣评分应在 0 到 10 之间，未知时请留空")
     eligible = changes.get("eligible")
     if eligible is not None and (type(eligible) not in (int, bool) or eligible not in (0, 1)):
-        raise ValueError("申请条件请选满足、不满足或未知")
+        raise ValueError("申请条件请选择满足、不满足或留空")
     return changes
 
 

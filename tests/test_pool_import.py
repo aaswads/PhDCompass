@@ -73,6 +73,10 @@ class PoolImportTests(unittest.TestCase):
             self.apply(candidates, [0], TODAY + timedelta(days=1))
         self.assertEqual(self.snapshot(), before)
 
+    def test_placeholder_identity_or_path_is_not_an_open_vacancy(self):
+        for item in [candidate(title="待审核"), candidate(school="待复核"), candidate(evidence="申请入口待审核")]:
+            self.assertEqual(preview(self.db, [item], BATCH, TODAY)["items"][0]["status"], "review")
+
     def test_invalid_data_and_links_are_never_activated(self):
         candidates = [candidate(url=url) for url in [
             "", "javascript:alert(1)", "file:///local", "http://localhost/path",

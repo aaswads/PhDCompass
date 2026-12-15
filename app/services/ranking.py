@@ -1,10 +1,11 @@
 """Use explicit dates only. Exclude blocked or expired positions from scoring."""
-from datetime import date
+from datetime import datetime
 from collections import defaultdict
 import json
 
 from . import comparisons
 from .deadlines import annotate_dates
+from .timezones import BEIJING
 
 
 def suggested_track(job):
@@ -32,12 +33,13 @@ def annotate(job, weights, today):
 
 
 def jobs_for(db, config, ids=None):
+    from . import duplicates, recheck
     tags = defaultdict(list)
     for row in db.execute("""SELECT t.*,jt.job_id,jt.origin FROM tags t JOIN job_tags jt
                           ON t.id=jt.tag_id WHERE jt.origin!='blocked' ORDER BY t.id"""):
         info = dict(row)
         tags[info.pop('job_id')].append(info)
-    today = date.today()
+    today = datetime.now(BEIJING).date()
     result = []
     sql = 'SELECT * FROM jobs'
     if ids is not None:
@@ -50,10 +52,14 @@ def jobs_for(db, config, ids=None):
         job['reasons'] = json.loads(job['reasons'])
         job['suggested_track'] = suggested_track(job)
         job['effective_track'] = job['suggested_track'] if job.get('track', 'auto') == 'auto' else job['track']
-        annotate(job, config['priority'], today)
-        if job['effective_track'] != 'open':
-            job['priority'] = None
         result.append(job)
+    duplicates.attach(db, result)
+    recheck.attach(db, result)
+    for job in result:
+        annotate(job, config['priority'], today)
+        if (job['effective_track'] != 'open' or job.get('duplicate_of')
+                or (job.get('recheck') or {}).get('status') == 'closed'):
+            job['priority'] = None
     comparisons.annotate(db, result)
     return result
 

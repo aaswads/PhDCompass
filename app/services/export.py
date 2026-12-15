@@ -20,8 +20,9 @@ JOB_FIELDS = {
     "deadline": "申请截止日期", "deadline_text": "截止说明", "deadlines": "全部明确日期",
     "due": "当前提醒日期", "days": "相距天数", "multiple_dates": "多个日期",
     "due_kind": "提醒类型", "deadline_nodes": "截止节点", "milestones": "人工节点",
-    "review_date": "日期待核", "review_md": "待核月日", "review_days": "距待核日期天数",
-    "review_kind": "待核类型", "track": "手动处理路线", "effective_track": "处理路线", "suggested_track": "自动识别路线",
+    "review_date": "日期不完整", "review_md": "月日提醒", "review_days": "距月日提醒天数",
+    "review_kind": "提醒类别", "track": "手动处理路线", "effective_track": "处理路线", "suggested_track": "自动识别路线",
+    "deadline_clock": "截止时刻与时区", "duplicate_of": "主记录编号", "recheck": "岗位复核结果",
     "score": "AI 匹配度", "interest": "个人兴趣",
     "interest_estimate": "比较相对倾向（百分制）",
     "priority": "申请优先级", "state": "筛选状态", "favorite": "心动", "application": "申请状态",
@@ -102,6 +103,8 @@ def _snapshot(db, settings, jobs):
         "batches": rows("SELECT * FROM batches ORDER BY id", ("report",)),
         "tags": rows("SELECT * FROM tags ORDER BY id"),
         "job_tags": rows("SELECT * FROM job_tags ORDER BY job_id, tag_id"),
+        "daily_actions": rows("SELECT * FROM daily_actions ORDER BY job_id"),
+        "duplicate_decisions": rows("SELECT * FROM duplicate_decisions ORDER BY id"),
     }
 
 
@@ -152,7 +155,8 @@ def _xlsx(data):
 
     table("岗位", _tabular(data["jobs"]), _columns(data["jobs"]))
     for key, name in [("events", "行为日志"), ("batches", "导入批次"),
-                      ("tags", "标签"), ("job_tags", "标签关联")]:
+                      ("tags", "标签"), ("job_tags", "标签关联"),
+                      ("daily_actions", "今日任务"), ("duplicate_decisions", "查重记录")]:
         if rows := data[key]:
             table(name, rows, {key: key for key in rows[0]})
     table("设置", [{"key": k, "value": v} for k, v in data["settings"].items()],
@@ -183,7 +187,8 @@ def _report(profile):
         "# PhD Compass 检索偏好报告", "",
         f'配置版本 {p["version"]}，生成于 {p["updated_at"]}。', "",
         "## 下一轮博士岗位检索指令", "",
-        "请按以下要求寻找博士岗位。先满足硬性条件，遇到不明确的资格、资助或日期时标注待核实。"
+        "请按以下要求寻找博士岗位。先核实硬性条件，无法证实时不得视为符合。"
+        "资格、资助、日期等信息缺乏依据时留空，不写占位文字。保留有依据的内容和限制。"
         "再结合明确兴趣和软性偏好排序，保留可核查的岗位链接。人工要求优先于统计推断。", "",
     ]
     for name, key in [("硬性申请条件", "hard"), ("明确兴趣", "interests"),

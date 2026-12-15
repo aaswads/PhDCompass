@@ -6,7 +6,7 @@ from datetime import date, datetime
 from uuid import uuid4
 
 from app import database as store
-from . import codex_runner as runner, pool_import, preference, ranking
+from . import codex_runner as runner, pool_import, preference, ranking, search_skills
 
 _workers = {}
 _ACTIVE = ('queued', 'running')
@@ -36,6 +36,7 @@ def _public(row):
     counts = {s: sum(i['status'] == s for i in items) for s in ('new','duplicate','review','expired')}
     context = json.loads(row['context'])
     return dict(**data, limit=row['target'], items=items, counts=counts, imported=len(indices),
+                mode=context.get('mode', 'standard'), skills=context.get('skills', []),
                 refill=context.get('refill', False), supplement=context.get('supplement'),
                 imported_indices=indices)
 
@@ -70,22 +71,38 @@ def shutdown():
 
 
 def overview(recheck=False):
+    from . import recheck as checks
     status = runner.check(recheck=recheck)
+    manifest, _ = search_skills.load()
     with store.session() as db:
         runs = [_public(r) for r in db.execute('SELECT * FROM pool_runs ORDER BY rowid DESC LIMIT 30')]
-        return dict(codex=status, context=_context(db), runs=runs)
+        return dict(codex=status, context=_context(db), runs=runs, skills=manifest, recheckActive=checks.active(db))
 
 
-def start(limit, focus, *, refill=False):
+def result(run_id):
+    """Read one run without reloading the installation or the owner's preferences."""
+    with store.session() as db:
+        return _public(_get(db, run_id))
+
+
+def start(limit, focus, *, refill=False, mode='standard'):
+    if mode not in ('standard', 'skills'):
+        raise ValueError('不支持的检索模式')
+    manifest, rules = search_skills.load() if mode == 'skills' else ([], '')
+    if mode == 'skills' and (not rules or len(manifest) != 3 or not all(s['ready'] for s in manifest)):
+        missing = '、'.join(s['name'] for s in manifest if not s['ready'])
+        raise ValueError(f'联合检索所需的技能未就绪（{missing or "规则不完整"}）。可重新检测或改用常规检索。')
     codex = runner.check(recheck=True)
     if not codex['ready']:
         raise ValueError(codex['message'])
+    from . import recheck
     with store.LOCK:
+        recheck.ensure_idle()
         with store.session(True) as db:
-            if _workers or db.execute("SELECT 1 FROM pool_runs WHERE status IN ('queued','running')").fetchone():
+            if recheck.active(db) or _workers or db.execute("SELECT 1 FROM pool_runs WHERE status IN ('queued','running')").fetchone():
                 raise ValueError('已有检索任务在运行，请等待结束或先取消')
             ctx = _context(db)
-            ctx['refill'] = refill
+            ctx.update(refill=refill, mode=mode, skills=manifest)
             run_id, now = uuid4().hex, store.now()
             batch = f'Codex-{datetime.now():%Y%m%d-%H%M}-{run_id[:6]}'
             db.execute("""INSERT INTO pool_runs
@@ -93,6 +110,10 @@ def start(limit, focus, *, refill=False):
                        VALUES (?,?,?,?,'queued',?,?,?,?)""",
                        (run_id,batch,now,now,'已排队，准备启动 Codex',limit,focus,store.dump(ctx)))
             result = _public(_get(db,run_id))
+        # Keep the same exact rules for the lifetime of the run. Only the
+        # manifest belongs in the DB, API response and backup, never the text.
+        if rules:
+            ctx['_skill_rules'] = rules
         cancel = threading.Event()
         worker = threading.Thread(target=_work, args=(run_id, ctx, focus, limit, cancel),
                                   daemon=True, name='compass-search')
@@ -186,7 +207,9 @@ def _work(run_id, ctx, focus, limit, cancel):
             verifying(0)
             try:
                 options = dict(context=ctx, exclude=originals, gap=gap) if gap else {}
-                if not gap and ctx['explicit'].get('hard'):
+                if not gap and ctx['mode'] == 'skills':
+                    options['context'] = ctx
+                elif not gap and ctx['explicit'].get('hard'):
                     options['context'] = {'explicit': {'hard': ctx['explicit']['hard']}}
                 updates = runner.verify([candidates[i] for i in disputed], focus, cancel, verifying, **options)
                 if not len(disputed) <= len(updates) <= len(disputed) + gap:

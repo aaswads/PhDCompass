@@ -74,12 +74,16 @@ class DeadlineTests(unittest.TestCase):
     def test_no_false_expiration_for_auxiliary_or_pending_dates(self):
         for text in ["推荐信 2026-12-01", "2026-12-01 导师", "2026-12-01 奖学金",
                      "2026-12-01 校级成绩单", "2026-12-01；二轮日期待定",
-                     "待核（线索为 2026-12-31）", "滚动受理", ""]:
+                     "待核（线索为 2026-12-31）", "2026-12-31（待审核）", "12-31 待确认", "滚动受理", ""]:
             with self.subTest(text=text):
                 job = evaluate(text)
                 self.assertTrue(job["review_date"])
                 self.assertIsNone(job["days"])
+                self.assertIsNone(job["review_days"])
                 self.assertIsNone(job["priority"])
+
+    def test_conflicting_month_day_keeps_calendar_hint(self):
+        self.assertEqual(evaluate("系页资助 1/15（冲突）")["review_md"], "01-15")
 
     def test_explicit_purpose_without_repeating_the_date(self):
         job = evaluate("2028-12-31", "日期为院奖网页截止，不能据此推定下一年仍有名额。")

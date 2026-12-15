@@ -25,11 +25,11 @@ export async function discovery(){
   const config=S.settings, rid=config.round_id, order=config.order
   const analysis=order==='learned'?await profile():null
   const rank=j=>analysis?.ranking?.[j?.id]
-  const unfiltered=S.jobs.filter(j=>j.state==='pending')
+  const unfiltered=S.jobs.filter(j=>!j.duplicate_of&&j.state==='pending')
   if(scope.tag&&!S.tags.some(t=>t.id===+scope.tag))delete scope.tag
   if(scope.sheet&&!S.jobs.some(j=>j.sheet===scope.sheet))delete scope.sheet
   if(scope.batch&&!S.jobs.some(j=>batch(j)===scope.batch))delete scope.batch
-  const skipped=new Set(S.progress.skipped)
+  const skipped=new Set(S.progress.skipped.filter(id=>unfiltered.some(j=>j.id===id)))
   const queue=unfiltered.filter(j=>!skipped.has(j.id)&&(!scope.sheet||scope.sheet===j.sheet)&&(!scope.tag||j.tags.some(t=>t.id===+scope.tag))&&
       (!scope.batch||scope.batch===batch(j))&&(!scope.active||j.days==null||j.days>=0))
   const byMatch=(a,b)=>(b.score??-1)-(a.score??-1)
@@ -53,9 +53,9 @@ export async function discovery(){
     ${control('batch','检索批次',[['','全部批次'],...uniq(S.jobs.map(batch)).map(k=>[k,/^\d+$/.test(k)?'批次 '+k:k])],scope.batch)}
     <label class="spread">隐藏已过期岗位<input type="checkbox" data-scope="active" role="switch" ${scope.active?'checked':''}></label>
     <label class="spread">盲选模式<input type="checkbox" data-scope="blind" role="switch" ${config.blind?'checked':''}></label>
-    </section><div class="shortcuts">${keys.map(([key,name])=>`<span><kbd>${key}</kbd> ${name}</span>`).join('')}</div></div>`
+    </section>${j?`<div class="shortcuts">${keys.map(([key,name])=>`<span><kbd>${key}</kbd> ${name}</span>`).join('')}</div>`:''}</div>`
   const header=heading('岗位筛选',progressText(queue.length),undo+btn('round','新一轮','rotate-clockwise'))
-  const card=!j?empty('当前范围已看完',skipped.size?`本轮跳过 ${skipped.size} 个。开启新一轮可重新查看。`:'试试放宽筛选条件，或回顾待选岗位。',btn('round','开始新一轮','rotate-clockwise','primary')+goBtn('shortlist','查看待选','bookmark')):
+  const card=!j?empty(unfiltered.length?'当前范围已看完':'全部岗位已筛完',skipped.size?`本轮跳过 ${skipped.size} 个。开启新一轮可重新查看。`:unfiltered.length?'可以放宽筛选条件，或回顾待选岗位。':'回到今日申请安排下一步，或到岗位库查看已选岗位。',goBtn('home','查看今日申请','compass','primary')+goBtn('shortlist','查看待选','bookmark')+(skipped.size?btn('round','开始新一轮','rotate-clockwise'):'')):
     `<div class="deck"><article id="swipe" class="panel">
       <div class="swipe-label"></div>
       ${jobSummary(j)}

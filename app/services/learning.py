@@ -224,11 +224,15 @@ def _validate(db, jobs, weights):
     return result
 
 
-def analyze(db, jobs, rows, weights, explicit):
-    """Rank pending jobs from the current profile and validate a separate historical fit."""
+def rank_tags(jobs, rows, explicit):
+    """Reuse the same smoothed signals for screening and the application queue."""
     lookup = _index(rows)
     interests = {term.casefold() for term in preference._terms(explicit.get("interests", ""))}
     avoid = {term.casefold() for term in preference._terms(explicit.get("avoid", ""))}
-    ranking = {str(j["id"]): _rank(j.get("tags", []), lookup, interests, avoid)
-               for j in jobs if j["state"] == "pending"}
+    return {str(j["id"]): _rank(j.get("tags", []), lookup, interests, avoid) for j in jobs}
+
+
+def analyze(db, jobs, rows, weights, explicit):
+    """Rank pending jobs from the current profile and validate a separate historical fit."""
+    ranking = rank_tags((j for j in jobs if j["state"] == "pending"), rows, explicit)
     return {"ranking": ranking, "validation": _validate(db, jobs, weights)}

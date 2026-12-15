@@ -149,6 +149,8 @@ def _applications(jobs, changes):
 
 def _rank(value):
     text = re.sub(r"(?i)^QS\s*(?:20\d\d)?\s*[:：]?\s*", "", str(value or ""))
+    if re.search(r"待(?:核|查|审|复核|确认|定|公布|补)|未确认|未知|不详|^(?:TBD|TBC|unknown)$", text, re.I):
+        return ""
     match = re.fullmatch(r"[#=第]?\s*(\d{1,4})\s*名?(?:（并列）)?", text.strip())
     if match and (rank := int(match[1])) > 0:
         for end, name in [(50, "QS 前 50"), (100, "QS 51–100"), (150, "QS 101–150"),
@@ -165,7 +167,7 @@ def _funding(text):
         ("竞争|竞奖|competitive", "竞争性资助"),
         ("需自费|自筹经费|self-funded", "自筹经费"),
         ("不保证|不提供|无全奖|非全奖|未见|不含|无资助|not funded|not fully|unfunded", "其他资助说明"),
-        ("待核|待查|未明确|未确认|待确认|待定|不明|不确定", "待核实"),
+        ("待(?:核|查|审|复核|确认|定|公布|补|落实|院系确认)|未明确|未确认|不明|不确定|未知|不详|^(?:TBD|TBC|unknown)$", ""),
         ("岗位制|雇佣|受雇|带薪岗位|employment", "岗位制"),
         ("全额奖学金|全奖|fully funded", "全奖"),
         ("助研|助教|assistantship", "助研或助教"),

@@ -21,11 +21,11 @@ test('候选和自动配对区分申请进度及跟进方式',()=>{
   }
 })
 
-test('待核月日参与提醒，完整日期在同一天优先',()=>{
+test('只有月日时参与提醒但不显示年份占位，完整日期在同一天优先',()=>{
   const hint=job(1,{review_days:0,review_md:'12-15',due:'2027-01-15',days:31})
   assert.ok(dueSoon(hint))
   assert.equal(dateLabel(hint),'12-15')
-  assert.equal(timing(hint),'年份待核')
+  assert.equal(timing(hint),'')
   assert.equal(dueSoon({...hint,effective_track:'paused'}),false)
   assert.equal(dueSoon({...hint,application:'已申请'}),false)
   assert.equal(dueSoon(job(4,{days:14})),true)

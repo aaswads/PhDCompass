@@ -28,3 +28,19 @@ preference_profile*.json
 preference_report*.md
 *.bak
 *.zip
+*.ics
+*.eml
+*.msg
+*.jsonl
+*.docx
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Local credentials and private keys
+*.key
+*.pem
+*.p12
+*.pfx

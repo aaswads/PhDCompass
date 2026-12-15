@@ -7,6 +7,12 @@ from contextlib import contextmanager, closing
 from datetime import datetime
 from pathlib import Path
 
+from .services.duplicates_schema import MIGRATION as DUPLICATES
+from .services.recheck_schema import MIGRATION as RECHECK
+from .services.materials_schema import MIGRATION as MATERIALS
+from .services.contacts_schema import MIGRATION as CONTACTS
+from .services.calendar_schema import MIGRATION as CALENDAR
+
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get('COMPASS_DB', ROOT / 'data' / 'compass.sqlite3'))
 DEFAULTS = json.loads((ROOT / 'config/defaults.json').read_text('utf-8'))
@@ -85,7 +91,18 @@ CREATE TABLE pool_runs (
     imported_indices TEXT NOT NULL DEFAULT '[]'
 );
 CREATE UNIQUE INDEX pool_active ON pool_runs ((1)) WHERE status IN ('queued','running');
-''']
+''', '''
+-- v5. Keep daily work independent from both application status and preference events.
+CREATE TABLE IF NOT EXISTS daily_actions (
+    job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+    started INTEGER NOT NULL DEFAULT 0 CHECK(started IN (0,1)),
+    pinned INTEGER NOT NULL DEFAULT 0, done_on TEXT, resume_on TEXT,
+    ready INTEGER CHECK(ready IN (0,1))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS daily_current ON daily_actions(started) WHERE started=1;
+''' + RECHECK + '\n' + DUPLICATES,
+    # v6. Private application work stays separate from source fields and votes.
+    '\n'.join((MATERIALS, CONTACTS, CALENDAR))]
 
 
 def init_db():

@@ -1,5 +1,6 @@
 import {$, S, h, icon, btn, heading, goBtn, modal, closeModal, toast, configure, refresh, profile} from './core.js'
 import {learning} from './learning.js'
+import {sourceText} from './fields.js'
 
 const fields = [
   ['interests','明确的研究兴趣','想优先检索的方向或关键词，可用逗号或换行分隔'],
@@ -8,18 +9,19 @@ const fields = [
   ['soft','软性偏好','条件相近时，哪些因素会让你优先考虑？']
 ]
 const dimensions = ['研究方向','研究方法','应用场景','职业发展','岗位属性','学校','排名','国家及地区','资助类型','数据来源']
-const percent = v => v == null ? '未评价' : Math.round(100*v) + '%'
+const percent = v => v == null ? '' : Math.round(100*v) + '%'
+const countWithRate = (count,rate) => count+' 个'+(rate==null?'':'（'+percent(rate)+'）')
 const grade = v => v == null ? '' : (v > 0 ? '+' : '') + Number(v.toFixed(2))
 const pageSize = 10
 let dimension = dimensions[0]
 let page = 0
 
 function overview(p) {
-  const metrics = [['初筛评价 / 曝光',p.evaluated+' / '+p.exposed],['初筛保留',p.shortlisted+' · '+percent(p.shortlist_rate)],['成对比较',p.comparison.pairs+' 对'],['已投跟进',p.applications.active_submitted+' 个']]
+  const metrics = [['初筛评价 / 曝光',p.evaluated+' / '+p.exposed],['初筛保留',countWithRate(p.shortlisted,p.shortlist_rate)],['成对比较',p.comparison.pairs+' 对'],['已投跟进',p.applications.active_submitted+' 个']]
   const comp=p.comparison
-  return `<section class="panel pad">
+  return `<section class="pf-overview">
     <dl class="pf-metrics">${metrics.map(([title,val])=>`<div><dt>${title}</dt><dd>${h(val)}</dd></div>`).join('')}</dl>
-    <div class="pf-signals small muted">
+    <details class="pf-notes"><summary>统计说明与样本量</summary><div class="pf-signals small muted">
       <div>研究兴趣样本 ${p.samples} 个 · ${h(p.confidence)}。初筛心动 ${p.favorites} 个。</div>
       <div>${comp.decisive} 对分出胜负，${comp.ties} 对平手，${comp.passes} 对跳过，${comp.neither} 对双弃。</div>
       <div>含归档的已投及后续状态共 ${p.applications.submitted} 个，单独统计。</div>
@@ -27,12 +29,13 @@ function overview(p) {
     <div class="spread pf-guide">
       <span>${comp.unexplained_neither?`${comp.unexplained_neither} 对双弃未填写原因，保留其原有初筛评价。`:''}比较专轮不计算初筛保留率，申请进度不计入兴趣分。</span>
       ${btn('prefs-help','统计口径','info-circle','ghost')}
-    </div></section>`
+    </div></details></section>`
 }
 
 function table(p) {
   const groups = [...new Set([...dimensions,...p.rows.map(r=>r.dimension)])]
-  const rows = p.rows.filter(r=>r.dimension === dimension)
+  const rows = p.rows.filter(r=>r.dimension === dimension &&
+    (!['资助类型','排名','学校','国家及地区'].includes(dimension) || sourceText(r.name)===r.name))
   const max = Math.max(1,...rows.map(r=>r.total))
   const pages = Math.ceil(rows.length/pageSize)
   page = Math.max(0, Math.min(page, pages-1))
@@ -77,7 +80,7 @@ function nextSearch(p) {
           `<span>${label} <b>${n}%</b></span>`).join('')}</div>
         <p class="small muted">检索时优先满足硬性条件。即使某个方向暂时得分偏低，仍可保留探索机会。</p>
       </div>
-      <dl class="pf-terms">${terms.map(([key,text])=>`<dt>${key}</dt><dd>${h(text||'暂无')}</dd>`).join('')}</dl>
+      <dl class="pf-terms">${terms.map(([key,text])=>`<dt>${key}</dt><dd>${h(text)}</dd>`).join('')}</dl>
     </div>
     ${p.combinations?.length?`<div class="small"><h3>优先尝试的组合</h3>
       <ul>${p.combinations.map(c=>`<li>${h(c.terms.join(' × '))} · 正反馈 ${c.positive} / ${c.samples} · 心动 ${c.favorites} 个</li>`).join('')}</ul>
@@ -111,7 +114,7 @@ function charts(p) {
   if (rounds.length < 2 && scored.length < 3) return ''
   const chart = (title,description,marks,ticks,top,mid)=>`
     <section class="panel pad"><h2>${title}</h2><p class="muted small">${description}</p>
-    <svg class="pf-chart" role="img" aria-label="${title}" viewBox="0 0 390 166">
+    <svg class="pf-chart" role="img" aria-label="${title}" viewBox="0 0 410 166">
       <path d="M43 14H373 M43 74H373 M43 134H373"/>
       <g text-anchor="end"><text x="34" y="18">${top}</text><text x="34" y="78">${mid}</text><text x="34" y="138">0</text></g>
       ${marks}<g text-anchor="middle">${ticks}</g></svg></section>`
@@ -120,7 +123,7 @@ function charts(p) {
     const points = rounds.map((r,i)=>({x:43+330*i/(rounds.length-1),y:134-120*r.rate,
       label:'第 '+h(r.round_id)+' 轮', values:h(r.kept)+' / '+h(r.evaluated)}))
     const line = `<polyline points="${points.map(q=>q.x+','+q.y).join(' ')}"/>` + points.map(q=>
-      `<circle cx="${q.x}" cy="${q.y}" r="4"><title>${q.label}保留 ${q.values}</title></circle>`).join('')
+      `<circle class="pf-datum" cx="${q.x}" cy="${q.y}" r="4"><title>${q.label}保留 ${q.values}</title></circle>`).join('')
     const ticks = points.filter((q,i)=>i%Math.ceil(points.length/5)===0)
       .map(q=>`<text x="${q.x}" y="156">${q.label}</text>`).join('')
     const min = p.trends?.min_samples || 1
@@ -137,20 +140,20 @@ function charts(p) {
 
 export async function insightsPage() {
   const p = await profile()
-  return heading('偏好分析','依据筛选与比较记录，了解哪些方向值得继续检索。',
+  return heading('偏好分析','根据初筛和比较结果调整检索方向',
     `<a class="button" href="/api/export/profile" download>${icon('download')} JSON</a>
      <a class="button primary" href="/api/export/report" download>${icon('download')} 导出报告</a>`) +
-    `<div class="stack pf-page">${overview(p)}${learning(p)}
+    `<div class="stack pf-page">${overview(p)}${charts(p)}${learning(p)}
       <section class="panel" id="pf-breakdown">${table(p)}</section>
-      ${evidence(p)}${charts(p)}${nextSearch(p)}</div>`
+      ${evidence(p)}${nextSearch(p)}</div>`
 }
 
 function showRow(r) {
   modal(r.name,`<div class="stack pf-page">
     <div>${h(r.dimension)} · 共 ${r.total} 个岗位，已曝光 ${r.exposed} 个，已评价 ${r.evaluated} 个。
       <p>有效样本 ${r.samples} 个，${r.score==null?'数据不足，暂不计算偏好分。':`加权均分 ${grade(r.score)}，可信程度为「${r.confidence}」。`}</p></div>
-    <dl class="pf-terms"><dt>待选</dt><dd>${r.shortlisted} 个（${percent(r.shortlist_rate)}）</dd>
-      <dt>心动</dt><dd>${r.favorites} 个（${percent(r.favorite_rate)}）</dd>
+    <dl class="pf-terms"><dt>待选</dt><dd>${countWithRate(r.shortlisted,r.shortlist_rate)}</dd>
+      <dt>心动</dt><dd>${countWithRate(r.favorites,r.favorite_rate)}</dd>
       <dt>拒绝</dt><dd>${r.rejected} 个</dd><dt>比较胜出</dt><dd>${r.wins} 个岗位</dd>
       <dt>跨标签比较</dt><dd>${r.comparison.cross_wins} 胜 / ${r.comparison.cross_decisive} 对有胜负的组合</dd>
       <dt>得分组成</dt><dd>${r.base_score==null?'样本不足':`基础 ${grade(r.base_score)}，比较加分 ${grade(r.comparison_bonus)}`}</dd>

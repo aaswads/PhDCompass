@@ -1,0 +1,55 @@
+.lib-controls{gap:12px}
+.lib-controls .segments button{min-height:30px;padding:5px 8px}
+.lib-query{position:relative;display:block;width:clamp(138px,15vw,220px)}
+.lib-query .ico{position:absolute;top:50%;transform:translateY(-50%);left:11px;color:var(--t);pointer-events:none}
+.lib-query #list-query{margin-top:0;padding-left:34px}
+#lib-options:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#lib-options select{padding-right:4px}
+#lib-options .ghost{justify-self:start}
+#lib-options:not([hidden])+.list-chips .ghost{display:none}
+#bulk{font-size:12.5px;color:var(--t)}
+#bulk:has(.lib-selection){flex:1 0 100%;justify-content:space-between}
+.lib-selection{color:var(--ink)}
+.lib-count{white-space:nowrap}
+.lib-table th:first-child{width:48%}
+.lib-table th:nth-child(2){width:21%}
+.lib-table th:last-child{width:106px}
+.lib-table .list-school{gap:3px}
+.lib-table .list-school .square{padding:3px;min-height:25px;min-width:25px;flex:none}
+.lib-table .list-school .square .ico{width:14px;height:14px}
+.lib-table .lib-detail{width:100%;justify-content:space-between}
+.lib-table .lib-score{font-size:14px}
+.lib-score span{display:none}
+.lib-page .job-small{gap:11px}
+.lib-page .job-small .job-link{font-size:14px;font-weight:450}
+.lib-page .job-small .job-line b{font-size:16px}
+.lib-page .group-title{margin:12px 0;font-size:15px}
+@media(hover:hover){
+ .lib-table .list-school .square:not(.hearted){opacity:0}
+ .lib-table tr:is(:hover,:focus-within) .list-school .square{opacity:1}
+}
+@media(max-width:1150px){
+ .lib-controls{gap:8px}
+ .lib-table th:last-child{width:84px}
+ .lib-query{width:144px}
+}
+@media(max-width:790px){
+ #lib-options:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:680px){
+ #lib-options:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lib-controls{width:100%}
+ .lib-query{order:1;width:auto;flex:1 0 140px}
+ .lib-controls [data-act=compare-pool]{order:2}
+ .lib-controls .segments{margin-left:auto}
+ .lib-controls .segments button{padding-inline:6px}
+ .lib-table .lib-score{font-size:12px}
+ .lib-score span{display:inline;color:var(--t)}
+ .lib-table .list-school .square{min-height:20px;padding:2px}
+ .lib-table .list-school{align-items:flex-start}
+ .lib-table .lib-detail{width:auto;gap:12px}
+}
+@media(max-width:360px){
+ .lib-controls .segments button{padding-inline:4px}
+ .lib-controls select{max-width:39vw}
+}

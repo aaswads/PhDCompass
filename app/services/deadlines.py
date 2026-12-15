@@ -1,6 +1,9 @@
 """Resolve application milestones without assigning years to month/day hints."""
-from datetime import date
+from collections import defaultdict
+from datetime import date, datetime
 import re
+
+from .timezones import BEIJING, deadline_clock, source_clock, validate_clock
 
 KINDS = ("申请", "导师", "奖学金", "推荐信", "其他")
 # A whole token is consumed even if it is not a real date. 2027-02-29 must
@@ -22,7 +25,8 @@ _REQUIRED = re.compile(
     r"截止|期限|最晚|最迟|齐件|缴费|交费|付.{0,10}申请费|交齐|齐交|交完整材料|"
     r"前.{0,6}(?:联系导师|递交|提交)|报名|网申|deadline|apply by|due by", re.I)
 _UNDATED = re.compile(r"待公布|待核|待定|未公布|未列固定|滚动至|Stage\s*\d", re.I)
-_UNCERTAIN = re.compile(r"日期待核|待核[（(]|待确认|存疑|冲突|此前记录|日期不明")
+_PENDING_DATE = re.compile(r"(?<!等)待(?:核|确认|审|复核|定|公布)")
+_UNCERTAIN = re.compile(r"存疑|冲突|此前记录|日期不明")
 _NON_DEADLINE = r"开学|入学|入职|到岗|起聘|入组|入读|面试|开课|发榜|公布结果|出结果|发结果|发放|发布|起读|开始资助|结果公布|start date"
 _STARTS = re.compile(r"(?:%s)(?:日期|时间|日)?\s*(?:为|是|在|于|[:：])?\s*$" % _NON_DEADLINE, re.I)
 _ENDS = re.compile(
@@ -62,7 +66,11 @@ def validate_milestones(value):
                 raise ValueError(f"第 {i} 个节点请填写有效的 YYYY-MM-DD 或 MM-DD 日期") from None
         elif not note:
             raise ValueError(f"第 {i} 个节点的日期和备注不能同时为空")
-        result.append({"kind": item["kind"], "date": text, "note": note})
+        try:
+            clock = validate_clock(text, item.get("time", ""), item.get("timezone", ""))
+        except ValueError as exc:
+            raise ValueError(f"第 {i} 个节点，{exc}") from None
+        result.append({"kind": item["kind"], "date": text, "note": note, **clock})
     return result
 
 
@@ -111,7 +119,13 @@ def _fragments(text, source=False):
             context = clause[left:right].strip(" 、")
             context = re.sub(r"[(（](?:上海(?:时间)?|北京时间|顶部)\s*$", "", context)
             if source:
-                if not _REQUIRED.search(context) or _ELIGIBILITY.search(context):
+                if _ELIGIBILITY.search(context):
+                    continue
+                if not _REQUIRED.search(context):
+                    # An isolated "12-15 23:59 EST" can clarify a recorded
+                    # application date, but cannot introduce a new deadline.
+                    if not before.strip() and (clock := source_clock(value, after, standalone=True)):
+                        yield {"date": value, "clock_only": True, **clock}
                     continue
                 if re.search(r"催交|起始窗口|已非现行|复核[｜|]", context):
                     continue
@@ -120,20 +134,27 @@ def _fragments(text, source=False):
                         and _kind(previous) in ("推荐信", "奖学金") and not _DATE.search(previous)
                         and re.fullmatch(r"\s*(?:于|在)?", before)):
                     context = previous + "，" + context
-            yield {"kind": _kind(context), "date": value, "note": context}
+            clock = {} if _PENDING_DATE.search(context) or _UNCERTAIN.search(context) else source_clock(value, after)
+            yield {"kind": _kind(context), "date": value, "note": context, **clock}
         previous = clause
+
+
+def _matching_dates(nodes, date_key):
+    exact = [n for n in nodes if n["date"] == date_key]
+    return exact or [n for n in nodes if n["date"] and n["date"][-5:] == date_key[-5:]
+                     and (len(n["date"]) == 5 or len(date_key) == 5)]
 
 
 def _supplement(nodes, extra):
     """Use a note to clarify a matching source date; never transfer its year to a new date."""
     date_key = extra["date"]
-    exact = [n for n in nodes if n["date"] == date_key]
-    same_day = exact or [n for n in nodes if n["date"] and n["date"][-5:] == date_key[-5:]
-                         and (len(n["date"]) == 5 or len(date_key) == 5)]
+    same_day = _matching_dates(nodes, date_key)
+    if extra.get("clock_only"):
+        return same_day[0] if len(same_day) == 1 and same_day[0]["kind"] == "申请" else None
     extra["note"] = "备注 · " + extra["note"]
     if not same_day:
         nodes.append(extra)
-        return
+        return extra
     if len(same_day) != 1:
         return
     node = same_day[0]
@@ -143,8 +164,55 @@ def _supplement(nodes, extra):
         # A plain date in the spreadsheet gives no information about its purpose.
         if extra["kind"] != "申请" or re.search(r"缴费|申请费|交费|齐件", extra["note"]):
             node.update(kind=extra["kind"], note=extra["note"])
-    elif exact and node["kind"] != extra["kind"] and extra["kind"] != "申请":
+    elif node["date"] == date_key and node["kind"] != extra["kind"] and extra["kind"] != "申请":
         nodes.append(extra)
+        return extra
+    return node if node["kind"] == extra["kind"] else None
+
+
+def _add_notes(nodes, notes):
+    # Collect before assigning: two conflicting times in separate clauses
+    # cannot turn a calendar date into a precise deadline.
+    clocks = defaultdict(set)
+    for extra in _fragments(notes, source=True):
+        clock = extra.pop("time", None), extra.pop("timezone", None)
+        target = _supplement(nodes, extra)
+        if target and clock[0]:
+            clocks[target["kind"], target["date"]].add(clock)
+    for node in nodes:
+        options = clocks.get((node["kind"], node["date"]))
+        if not options or len(options) != 1 or "time" in node:
+            continue
+        clock, zone = next(iter(options))
+        original = re.search(r"[0-9]{1,2}:[0-9]{2}", node["note"])
+        if original and original[0].zfill(5) != clock:
+            continue
+        try:
+            node.update(validate_clock(node["date"], clock, zone))
+        except ValueError:
+            pass  # e.g. yearless source time lands in a DST gap in the recorded year
+
+
+def _apply_recheck(nodes, check):
+    """An open review supersedes imported application dates, never other purposes."""
+    if not check or check.get("status") != "open":
+        return nodes
+    day = check.get("deadline")
+    if day == "rolling":
+        verified = dict(kind="申请", date="", note="复核 · 滚动受理")
+    elif isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            return nodes
+        try:
+            clock = validate_clock(day, check.get("time", ""), check.get("timezone", ""))
+        except ValueError:
+            clock = {}  # the verified date is useful even without a verified zone
+        verified = dict(kind="申请", date=day, note="复核 · 申请截止", **clock)
+    else:
+        return nodes
+    return [verified] + [node for node in nodes if node["kind"] != "申请"]
 
 
 def infer_milestones(job):
@@ -164,9 +232,8 @@ def infer_milestones(job):
         purpose = _PURPOSE.search(notes)
         if purpose and _kind(purpose[0]) != "申请":
             nodes[0].update(kind=_kind(purpose[0]), note="备注 · " + purpose[0])
-    for extra in _fragments(notes, source=True):
-        _supplement(nodes, extra)
-    return nodes
+    _add_notes(nodes, notes)
+    return _apply_recheck(nodes, job.get("recheck"))
 
 
 def _days_until(month_day, today):
@@ -182,40 +249,62 @@ def _days_until(month_day, today):
     return None
 
 
-def annotate_dates(job, today):
+class _Deadline:
+    """Computed fields are transient and never added to saved manual nodes."""
+
+    def __init__(self, node, today, now):
+        self.node = node
+        self.clock = deadline_clock(node, now)
+        day = date.fromisoformat(self.clock["beijing"][:10] if self.clock else node["date"])
+        self.days = (day - today).days
+        if self.clock and self.clock["expired"]:
+            self.days = min(-1, self.days)
+        # Calendar-only dates stay active all day, following known times on that day.
+        self.order = (day, self.clock is None, self.clock["remaining_hours"] if self.clock else 0)
+
+
+def annotate_dates(job, today, *, now=None):
+    if now is None:
+        now = datetime.now(BEIJING)
+        if now.date() != today:
+            now = datetime.combine(today, datetime.min.time(), BEIJING)
     manual = job.get("milestones")
     nodes = infer_milestones(job) if manual is None else manual
     certain, hints, unresolved = [], [], []
     review = not nodes
     for node in nodes:
         value = node["date"]
-        if len(value) == 10 and (manual is not None or not _UNCERTAIN.search(node["note"])):
-            certain.append(node)
+        pending_date = manual is None and _PENDING_DATE.search(node["note"])
+        if len(value) == 10 and not pending_date and (manual is not None or not _UNCERTAIN.search(node["note"])):
+            certain.append(_Deadline(node, today, now))
         else:
             review = True
             unresolved.append(node)
-            if len(value) == 5:
+            if len(value) == 5 and not pending_date:
                 days = _days_until(value, today)
                 if days is not None:
                     hints.append((days, node))
-    certain.sort(key=lambda n: n["date"])
-    due = next((n for n in certain if n["date"] >= today.isoformat()), None)
+    certain.sort(key=lambda entry: entry.order)
+    upcoming = [entry for entry in certain if entry.days >= 0]
+    selected = upcoming[0] if upcoming else None
     # Once all known submission windows have closed, a later reference deadline
     # alone must not put an unsent application back at the top of the queue.
-    applications = [n for n in certain if n["kind"] == "申请"]
-    pending = unresolved + [n for n in certain if n["date"] >= today.isoformat()]
+    applications = [entry for entry in certain if entry.node["kind"] == "申请"]
+    pending = unresolved + [entry.node for entry in upcoming]
     if (applications and job.get("application", "未申请") in ("未申请", "准备申请")
             and all(n["kind"] == "推荐信" for n in pending)):
-        due = applications[-1]
-    elif due is None:
+        selected = applications[-1]
+    elif selected is None:
         # A missed scholarship or supervisor date is not proof that applications closed.
-        if not review and any(n["kind"] == "申请" for n in certain):
-            due = certain[-1]
+        if not review and applications:
+            selected = certain[-1]
         else:
             review = True
     review_days, hint = min(hints, key=lambda pair: pair[0], default=(None, {}))
     job.update(deadline_nodes=nodes, multiple_dates=len(nodes) > 1,
-               due=due["date"] if due else None, due_kind=due["kind"] if due else None,
-               days=(date.fromisoformat(due["date"]) - today).days if due else None,
+               deadline_clock=selected.clock if selected else None,
+               due=selected.node["date"] if selected else None,
+               due_kind=selected.node["kind"] if selected else None,
+               days=selected.days if selected else None,
                review_date=review, review_days=review_days,
                review_md=hint.get("date"), review_kind=hint.get("kind"))

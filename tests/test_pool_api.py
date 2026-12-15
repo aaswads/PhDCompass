@@ -51,6 +51,11 @@ class PoolApiTests(unittest.TestCase):
     def setUp(self):
         temp = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.object(database, "DB_PATH", Path(temp) / "data" / "trial.sqlite3"))
+        self.manifest = [dict(id=name, name=name, ready=True, fingerprint="abcdef123456")
+                         for name in ("phd-radar", "euro-phd", "phd-compass")]
+        self.skills = self.enterContext(patch.object(
+            pool.search_skills, "load", return_value=(self.manifest, "SEARCH_RULES_ONLY")
+        ))
         self.check = self.enterContext(patch.object(
             pool.runner, "check", return_value={"ready": True, "version": "1", "message": "ok"}
         ))
@@ -128,6 +133,52 @@ class PoolApiTests(unittest.TestCase):
         self.rejected("start", limit=1, focus="")
         self.runner.assert_not_called()
         self.assertFalse(self.state()["jobs"])
+
+    def test_joint_mode_blocks_missing_rules_without_fallback_or_path_overrides(self):
+        self.rejected("start", mode="other")
+        self.rejected("start", mode="skills", rules="override")
+        self.skills.return_value = ([dict(row, ready=False) for row in self.manifest], "")
+        self.rejected("start", mode="skills")
+        self.assertEqual(self.overview()["runs"], [])
+        self.runner.assert_not_called()
+        legacy = self.search(candidate("Standard"))
+        self.assertEqual((legacy["mode"], legacy["skills"]), ("standard", []))
+
+    def test_joint_search_retains_rules_for_recheck_without_saving_prompt(self):
+        self.runner.return_value = dict(summary="", candidates=[candidate("Example", status="uncertain")])
+        self.verify.side_effect = None
+        self.verify.return_value = [candidate("Example", skill_checks="博士岗位 · 官方公告")]
+        task = self.post("start", mode="skills", limit=1)
+        run = self.wait_for(task["id"], "imported")
+        ctx = self.runner.call_args.args[0]
+        self.assertEqual(ctx["_skill_rules"], "SEARCH_RULES_ONLY")
+        self.assertIs(ctx, self.verify.call_args.kwargs["context"])
+        self.assertEqual(run["mode"], "skills")
+        self.assertEqual(run["skills"], self.manifest)
+        self.assertEqual(run["imported"], 1)
+        self.skills.return_value = ([], "")
+        response = self.client.get("/api/pool/" + run["id"])
+        self.assertEqual(response.json(), run)
+        self.assertNotIn("SEARCH_RULES_ONLY", response.text)
+        with database.session() as db:
+            self.assertNotIn("SEARCH_RULES_ONLY", db.execute("select context from pool_runs").fetchone()[0])
+            job = json.loads(db.execute("select data from jobs").fetchone()[0])
+            self.assertIn("博士岗位", str(job["raw"]))
+        self.assertEqual(self.overview()["runs"][0]["skills"], self.manifest)
+
+    def test_joint_refill_replaces_exclusions_with_one_verified_new_job(self):
+        self.runner.return_value = dict(summary="", candidates=[candidate("Ineligible", status="excluded"),
+                                                                candidate("Lab", status="lead")])
+        self.verify.side_effect = None
+        self.verify.return_value = [candidate("Alternative", skill_checks="博士岗位 · 官方公告")]
+        task = self.post("start", mode="skills", limit=2, refill=True)
+        run = self.wait_for(task["id"], "imported")
+        self.assertEqual(self.verify.call_args.args[0], [])
+        self.assertEqual(self.verify.call_args.kwargs["gap"], 2)
+        self.assertIs(self.verify.call_args.kwargs["context"], self.runner.call_args.args[0])
+        self.assertEqual(run["imported_indices"], [2])
+        self.assertEqual(run["counts"]["review"], 2)
+        self.assertEqual(len(self.state()["jobs"]), 1)
 
     def test_only_one_running_task_cancel_discards_late_results(self):
         entered, finished = threading.Event(), threading.Event()

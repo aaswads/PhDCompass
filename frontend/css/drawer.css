@@ -1,0 +1,66 @@
+/* Job-specific dialogs share a right edge and keep the list in place. */
+dialog.drawer{
+  --gutter:30px;margin:0 0 0 auto;max-width:100vw;width:min(510px,100vw);
+  height:100dvh;max-height:100dvh;border:0;border-radius:0;
+  box-shadow:-12px 0 50px #102e2a12;scroll-padding:80px 0
+}
+dialog.drawer::backdrop{background:#0d242336}
+dialog.drawer[open]{animation:arrive .18s ease-out}
+@keyframes arrive{from{transform:translateX(16px);opacity:.7}}
+dialog.drawer .dialog-head{padding:17px var(--gutter) 14px;flex-wrap:nowrap;gap:4px}
+dialog.drawer #modal-title{font-size:14px;letter-spacing:0}
+dialog.drawer .dialog-body{padding:20px var(--gutter) var(--gutter)}
+dialog.drawer .dialog-actions{margin:0 calc(-1 * var(--gutter)) calc(-1 * var(--gutter));padding:14px var(--gutter)}
+.dialog-tools,.drawer-arrows{display:flex;align-items:center;gap:2px;flex-wrap:nowrap}
+.drawer-arrows small{color:var(--muted);font-size:12px;white-space:nowrap}
+.drawer .dialog-tools{margin-right:-8px}
+.drawer .dialog-head .square{padding:6px;min-width:34px;min-height:34px}
+.job-drawer>h2,.task-dialog h2{font:normal 32px/1.2 var(--serif);letter-spacing:-.8px;text-wrap:pretty}
+.drawer-meta{margin:9px 0 18px;color:var(--muted)}
+.drawer-meta .textlink{margin-left:auto}
+.drawer-nav{display:flex;gap:22px;border-bottom:1px solid var(--rule);margin-bottom:20px}
+.drawer-nav button{color:var(--muted);background:none;border:0;border-radius:0;border-bottom:2px solid transparent;font-size:14px;padding:3px 0 10px}
+.drawer-nav button:hover,.drawer-nav [aria-pressed=true]{color:var(--accent)}
+.drawer-nav [aria-pressed=true]{border-color:var(--accent);font-weight:600}
+.drawer-next{background:var(--shade);padding:15px 18px;border-radius:10px}
+.drawer-next p,.drawer-block p{margin-top:4px}
+.drawer-next b{color:var(--accent)}
+.drawer-links{font-size:13px;gap:7px}
+.drawer-block h3{margin-bottom:7px}
+.job-drawer :is(dl,details){padding-top:16px;border-top:1px solid var(--rule);font-size:13.5px}
+.job-drawer .drawer-rank{padding:0;border:none;grid-template-columns:1fr auto}
+.drawer-rank dd{text-align:right;font-weight:600}
+.job-drawer summary{font-weight:600}
+.drawer-record{padding:15px 0;border-bottom:1px solid var(--rule)}
+.drawer-record .textlink{display:flex;margin-top:6px}
+.job-drawer [data-pane]>.spread{margin-bottom:15px}
+.job-drawer .editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.job-drawer #job-edit{border:0;padding:0}
+.job-drawer #node-editor{border:0;border-top:1px solid var(--rule);padding:16px 0 0;border-radius:0}
+.job-drawer #node-list{display:grid;gap:18px;margin:16px 0}
+.job-drawer .milestone-row{display:grid;gap:7px;grid-template-columns:minmax(84px,.85fr) minmax(103px,1.2fr) 37px}
+.job-drawer .milestone-row button{grid-area:1/3}
+.job-drawer .node-time{grid-area:2/1}
+.job-drawer .node-zone{grid-area:2/2/3/-1}
+.job-drawer .node-note{grid-column:1/-1}
+.job-drawer .milestone-row :is(input,select){padding-inline:7px}
+.task-dialog h2 small{font:normal 14px 'Microsoft YaHei UI',sans-serif;letter-spacing:0;color:var(--muted);white-space:normal}
+.task-dialog .focus-step{border:none;background:var(--shade);border-radius:10px;display:grid;gap:2px;padding:14px 16px}
+.task-dialog .task-tools,.task-dialog .work-links{gap:5px 14px}
+.task-dialog .work-links{margin-top:-13px}
+.task-dialog :is(.work-links,.task-tools) button{font-size:13px;color:var(--accent);background:none;border:none;padding:4px 0;white-space:normal;text-align:left}
+.task-dialog :is(.work-links,.task-tools) button:hover{text-decoration:underline}
+.task-dialog .work-links .ico,.task-dialog .task-tools .ico{width:16px}
+@media(max-width:520px){
+  dialog.drawer{--gutter:18px}
+  .drawer-nav{gap:18px}
+  .job-drawer>h2,.task-dialog h2{font-size:28px}
+  .drawer .dialog-head .square{min-width:30px;padding:3px}
+  .job-drawer .editor-grid select{padding-inline:5px}
+  .job-drawer dl{grid-template-columns:72px minmax(0,1fr);gap:10px}
+}
+@media(max-width:380px){
+  .drawer-nav{gap:14px}.drawer-nav button{font-size:13px}
+  .drawer .drawer-arrows small{display:none}
+  .drawer .dialog-head #modal-title{font-size:13px}
+}

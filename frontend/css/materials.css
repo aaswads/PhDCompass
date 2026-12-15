@@ -1,0 +1,93 @@
+/* Shared job context and picker in materials and advisor contacts. */
+.mat-head,.ct-job{display:flex;align-items:center;gap:clamp(24px,3vw,48px)}
+.work-subject,.mat-subject{flex:1;min-width:0;overflow-wrap:anywhere}
+.work-subject h2{font:normal clamp(25px,2.3vw,34px)/1.28 var(--serif);letter-spacing:-.65px}
+.work-subject h2 small{display:inline-block;margin-left:14px;max-width:calc(100% - 14px);font:13px/1.55 'Segoe UI','Microsoft YaHei UI',sans-serif;letter-spacing:0;color:var(--t)}
+.work-subject p{margin-top:4px;font-size:15px}
+.work-dates{margin-top:10px;color:var(--t)}
+.work-dates .due{flex-wrap:nowrap;align-items:baseline}
+.work-dates .due svg{align-self:center}
+.work-actions{margin-top:8px;gap:8px 20px}
+.work-actions .ghost{border:0;font-size:13px;padding:4px 0;min-height:30px}
+.work-actions .ghost:hover{color:var(--accent);text-decoration:underline;background:transparent}
+.work-actions svg{width:16px;height:16px}
+@media(min-width:820px){
+ .mat-subject:only-child .work-subject,.ct-job .work-subject:only-child{display:flex;gap:22px;align-items:center;justify-content:space-between}
+ .work-subject>div:first-child{min-width:0}
+ .mat-subject:only-child .work-subject>div:last-child,.ct-job .work-subject:only-child>div:last-child{flex:none;max-width:48%}
+ :is(.mat-subject:only-child .work-subject,.ct-job .work-subject:only-child) .row{justify-content:flex-end;margin-top:0}
+ :is(.mat-subject:only-child .work-subject,.ct-job .work-subject:only-child) .work-dates{margin-bottom:7px;text-align:right}
+}
+.work-pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+#work-options{max-height:55dvh;overflow:auto;overscroll-behavior:contain}
+#work-options p{padding-bottom:8px}
+.work-option{display:flex;width:100%;border:0;border-top:1px solid var(--rule);padding:13px 10px;text-align:left;white-space:normal;border-radius:0;gap:14px;overflow-wrap:anywhere}
+.work-option span:first-child{min-width:0;flex:1}
+.work-option small{display:block;color:var(--t);font-weight:400;line-height:1.6;margin-top:2px}
+.work-option span:last-child{display:flex;align-items:center;gap:6px;max-width:32%;color:var(--accent)}
+.work-option[aria-pressed=true]{background:var(--wash)}
+
+.mat-page,#mat-form{overflow-wrap:anywhere}
+.mat-page{gap:24px}
+.mat-subject summary{margin-top:10px;font-size:13px;color:var(--accent)}
+.mat-subject details p,.mat-item p{white-space:pre-wrap;line-height:1.7;margin-top:6px}
+.mat-count{width:32%;min-width:240px;border-left:1px solid var(--rule);padding-left:clamp(20px,2.5vw,36px)}
+.mat-count b:last-child{font:24px/1.3 var(--serif);color:var(--accent)}
+.mat-count progress{display:block;margin:10px 0 12px;height:6px;accent-color:var(--accent);border:0;border-radius:6px;background:var(--track);overflow:hidden}
+.mat-count progress::-webkit-progress-bar{background:var(--track)}
+.mat-count progress::-webkit-progress-value{background:var(--accent)}
+.mat-count p{font-size:13px;margin-bottom:4px}
+.mat-start{background:var(--wash);border-radius:15px;display:grid;justify-items:center;text-align:center;padding:clamp(36px,5vw,70px) 18px;gap:9px}
+.mat-start>.ico{color:var(--accent);margin-bottom:5px;stroke-width:1.45}
+.mat-start p{font-size:13.5px;color:var(--t)}
+.mat-start .row{margin-top:14px;justify-content:center}
+.mat-list-head{padding-bottom:15px}
+.mat-list{border-bottom:1px solid var(--rule)}
+.mat-item{border-top:1px solid var(--rule);padding:14px 2px}
+.mat-line{display:flex;align-items:center;gap:12px}
+.mat-line [role=checkbox]{min-width:0;flex:1;justify-content:flex-start;text-align:left;white-space:normal;border:0;padding:6px 0;font-size:15px;background:transparent;line-height:1.6;gap:11px}
+.mat-line [role=checkbox] span{width:19px;height:19px;display:grid;place-items:center;border-radius:5px;border:1.5px solid var(--t);flex:none}
+.mat-line [role=checkbox]:hover{color:var(--accent)}
+.mat-line [aria-checked=true]{color:var(--t)}
+.mat-line [aria-checked=true] span{background:var(--solid);border-color:var(--solid);color:white}
+.mat-tools{gap:5px}
+.mat-tools button{font-size:13px;min-height:32px;padding:6px 9px}
+.mat-tools .square,.mat-file .square{min-width:32px;min-height:32px;padding:6px}
+.mat-tools [data-act=mat-upload]{color:var(--accent)}
+.mat-tools [data-act=mat-delete]:hover,.mat-file .square:hover{color:var(--red)}
+.mat-item p,.mat-files{margin-left:30px}
+.mat-files{background:var(--shade);border-radius:8px;margin-top:9px;padding:2px 10px}
+.mat-file{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:5px 0}
+.mat-file+.mat-file{border-top:1px solid var(--rule)}
+.mat-file a{justify-self:start;min-width:0;flex-wrap:nowrap}
+.mat-file a span{min-width:0}
+.mat-common{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mat-common label{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid var(--rule);border-radius:8px}
+.mat-common label:has(:checked){border-color:var(--accent);background:var(--wash)}
+.mat-common label:has(:disabled){opacity:.55;cursor:default}
+.mat-storage{display:flex;align-items:baseline;gap:7px}
+.mat-storage .ico{align-self:flex-start;margin-top:2px}
+
+@media(max-width:740px){
+ .mat-head,.ct-job{align-items:stretch;flex-direction:column;gap:16px}
+ .work-subject h2 small{display:block;margin:4px 0}
+ .work-subject p{font-size:14px}
+ .work-actions{gap:6px 14px}
+ .mat-count{width:100%;padding:14px 0 0;border-left:0;border-top:1px solid var(--rule)}
+ .mat-page{gap:18px}
+ .mat-files{margin-left:0}
+ .mat-file{grid-template-columns:minmax(0,1fr) 32px;gap:4px}
+ .mat-file button{grid-area:1/2/3}
+ .mat-file .muted{grid-area:2/1;font-size:11px}
+ .mat-common,.work-pick{grid-template-columns:minmax(0,1fr)}
+ .work-option{gap:8px;padding-inline:7px}
+}
+@media(max-width:510px){
+ .mat-line{align-items:stretch;flex-direction:column;gap:2px}
+ .mat-item{padding-block:10px}
+ .mat-list-head .row,.mat-start .row{width:100%;gap:6px}
+ .mat-list-head button,.mat-start button{padding-inline:8px;font-size:12.5px;gap:4px}
+ .mat-start p{max-width:25em;font-size:13px}
+ .mat-tools{margin-left:22px}
+ .mat-tools .square{min-width:36px;min-height:36px}
+}

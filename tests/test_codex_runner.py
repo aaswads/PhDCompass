@@ -84,6 +84,9 @@ class RunnerTests(unittest.TestCase):
                                    raw='PRIVATE_TEST',jobs=['NO_EXPORT']), 'only paid',3)
         self.assertIn('Urban Planning',prompt)
         self.assertIn('带薪',prompt)
+        self.assertIn('留空字符串',prompt)
+        self.assertIn('不写占位',prompt)
+        self.assertIn('未知用 unknown',prompt)
         self.assertNotIn('PRIVATE_TEST',prompt)
         self.assertNotIn('NO_EXPORT',prompt)
         cmd=runner._command('codex','output.json')
@@ -99,6 +102,70 @@ class RunnerTests(unittest.TestCase):
     def test_missing_cli_is_not_ready(self):
         with patch.object(runner,'_executable',return_value=None):
             self.assertFalse(runner._detect()['ready'])
+
+    def test_joint_guidance_applies_to_search_review_and_refill(self):
+        ctx = dict(mode='skills', _skill_rules='LOCAL_RULE_BLOCK', explicit={'hard':'有薪'},
+                   skills=[{'test':'META_ONLY'}], raw='NOT_SHARED')
+        with patch.object(runner, '_execute', return_value=dict(candidates=[candidate()])) as execute:
+            runner.run(ctx, '教学', 5, threading.Event(), Mock())
+            runner.verify([candidate()], '教学', threading.Event(), Mock(), context=ctx)
+            runner.verify([], '教学', threading.Event(), Mock(), context=ctx, gap=1)
+            for call in execute.call_args_list:
+                prompt = call.args[0]
+                self.assertTrue(call.kwargs['skills'])
+                self.assertEqual(prompt.count('LOCAL_RULE_BLOCK'), 1)
+                self.assertIn('有薪', prompt)
+                self.assertIn('留空字符串', prompt)
+                self.assertIn('无法证明满足用 unknown', prompt)
+                self.assertNotIn('META_ONLY', prompt)
+                self.assertNotIn('NOT_SHARED', prompt)
+        with self.assertRaisesRegex(ValueError, '未加载'):
+            runner._prompt(dict(mode='skills'), '', 5)
+        spec = runner.schema(True)['properties']['candidates']['items']
+        self.assertIn('assessment', spec['required'])
+        assessment = spec['properties']['assessment']
+        self.assertFalse(assessment['additionalProperties'])
+        self.assertEqual(set(assessment['required']), set(assessment['properties']))
+
+    def test_joint_screen_requires_fresh_evidence_and_application_route(self):
+        link = candidate()['url']
+        institute = 'https://university.example/jobs/1'
+        def check(visited=(link,), **overrides):
+            assessment = dict(kind='direct_vacancy', source='official', authority_url=link,
+                              department='Lab', route='在线提交', funding_type='unknown', hard_check='pass')
+            assessment.update(overrides)
+            text = json.dumps(dict(summary='', candidates=[candidate(assessment=assessment)]))
+            result = runner._result(text, set(map(runner._url_key, visited)), 1, 1, skills=True)
+            return result['candidates'][0]
+        row = check(department='')
+        self.assertEqual(row['status'], 'open')
+        self.assertEqual(row['skill_checks'], '博士岗位 · 官方公告 · 符合本轮硬性条件\n申请途径　在线提交')
+        self.assertIn('院系与授位　Lab', check()['skill_checks'])
+        for placeholder in ('', '待审核', '待核实', '待确认', '申请途径待定。', '公告未说明', ' TBD ', '—'):
+            with self.subTest(placeholder=placeholder):
+                row = check(department=placeholder, route=placeholder)
+                self.assertEqual(row['status'], 'uncertain')
+                self.assertIn('申请途径', row['screen_note'])
+                self.assertEqual(row['skill_checks'], '博士岗位 · 官方公告 · 符合本轮硬性条件')
+        self.assertEqual(check(route='在线提交，等待审核')['status'], 'open')
+        self.assertEqual(check(())['status'], 'uncertain')
+        self.assertEqual(check(kind='signal')['status'], 'lead')
+        self.assertEqual(check(hard_check='fail')['status'], 'excluded')
+        for changes in [dict(hard_check='unknown'), dict(route='未知'), dict(source='uncertain'),
+                        dict(funding_type='salary'), dict(source='designated'), dict(authority_url=institute),
+                        dict(source='designated', authority_url=institute)]:
+            with self.subTest(**changes):
+                row = check(**changes)
+                self.assertEqual(row['status'], 'uncertain')
+                self.assertTrue(row['screen_note'])
+        item = check((link,institute), source='designated', authority_url=institute)
+        self.assertEqual(item['status'], 'open')
+        self.assertIn(institute, item['skill_checks'])
+        self.assertNotIn('assessment', item)
+        for bad in (None, {}, {'source': 'unknown'}):
+            with self.assertRaisesRegex(ValueError, '核验'):
+                runner._result(json.dumps(dict(summary='', candidates=[candidate(assessment=bad)])),
+                               {runner._url_key(link)}, 1, 1, skills=True)
 
     def test_followup_requires_a_fresh_page_visit_and_keeps_original_match(self):
         first = candidate(evidence='资料有冲突', status='uncertain', reason='LOCAL_MATCH_ONLY',
