@@ -6,6 +6,23 @@
 
 安装依赖后，导入、筛选、比较、统计和备份均可离线使用。联网检索是可选功能，日常使用无需 Node.js 或 AI 账号。
 
+## 界面预览
+
+「今日申请」把最先要做的事放在首页，下方列出接下来的岗位和本周日程。截图中的院校、岗位、评分和申请记录均为虚构示例。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview/home-dark.png">
+  <img src="docs/preview/home.png" alt="今日申请首页显示优先岗位、下一步行动、后续五个岗位和本周日程" width="100%">
+</picture>
+
+[浅色首页](docs/preview/home.png) · [深色首页](docs/preview/home-dark.png) · [快速开始](#快速开始)
+
+| 申请决策 · 按优先顺序查看下一步 | 成对比较 · 对照研究内容与资助 |
+| :---: | :---: |
+| [![申请决策列表中的岗位、下一节点和行动建议](docs/preview/decision.png)](docs/preview/decision.png) | [![并排比较两个岗位的研究内容、资助和截止日期](docs/preview/compare.png)](docs/preview/compare.png) |
+| **材料清单 · 跟踪每份申请的进度** | **申请日历 · 统览截止日期和提醒** |
+| [![单个岗位的材料清单与完成进度](docs/preview/materials.png)](docs/preview/materials.png) | [![申请月历和选中日期的截止时间与后续日程](docs/preview/calendar.png)](docs/preview/calendar.png) |
+
 ## 快速开始
 
 1. 安装 Python 3.11 或 3.12，在 GitHub 选择 **Code → Download ZIP** 并解压，或用 Git 克隆仓库。
